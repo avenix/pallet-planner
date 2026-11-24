@@ -77,7 +77,7 @@ table.list td.n,table.list th.n{text-align:right;white-space:nowrap}
 .warn{color:var(--warn);margin:8px 0 0;padding-left:18px}
 .okmsg{color:var(--ok);margin-top:8px}
 .split{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-#view3d{width:100%;height:560px;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
+#view3d{width:100%;max-width:560px;aspect-ratio:1;height:auto;margin:0 auto;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
 #view3d:active{cursor:grabbing}
 .layers{display:flex;flex-wrap:wrap;gap:14px}
 .layer{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:#fff}
@@ -117,6 +117,13 @@ body:not([data-step=plan]) table.ed input[type=number]{width:64px}
 body:not([data-step=plan]) table.ed td{padding:3px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2330;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:.95}
+.tip{position:fixed;z-index:60;max-width:260px;background:#1d2330;color:#fff;padding:7px 10px;border-radius:7px;font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.tip.show{opacity:.97}
+.tip b{font-weight:600}
+.tip .m{color:#b9c0cf}
+[data-tip]{cursor:help}
+input[data-tip],button[data-tip]{cursor:auto}
+input[type=checkbox][data-tip]{cursor:pointer}
 @media (max-width:1000px){.wrap{grid-template-columns:1fr}aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}.split{grid-template-columns:1fr}}
 @media print{
   header .actions,aside,.noprint{display:none!important}
@@ -227,13 +234,13 @@ body:not([data-step=plan]) table.ed td{padding:3px}
         <div class="ctl noprint">
           <label>Explode <input type="range" id="explode" min="0" max="40" step="1" value="0"></label>
           <label>Opacity <input type="range" id="opacity" min="0.15" max="1" step="0.05" value="0.7"></label>
-          <label>Labels <select id="labelMode"><option value="all">All</option><option value="objects">Objects only</option><option value="none">None</option></select></label>
+          <label>Labels <select id="labelMode"><option value="objects">Objects only</option><option value="all">All</option><option value="none">None</option></select></label>
           <label><input type="checkbox" id="showPad" checked> Padding</label>
           <button id="resetView">Reset view</button>
         </div>
       </div>
       <canvas id="view3d"></canvas>
-      <p class="hint noprint">Labels always sit on top and point to their item · drag to rotate · scroll to zoom · double-click to reset · click a layer plan to highlight it.</p>
+      <p class="hint noprint">Hover an item to see its size · drag to rotate · scroll to zoom · double-click to reset · click a layer plan to highlight it.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Side view (from the front, true scale)</h2></div>
@@ -255,6 +262,7 @@ body:not([data-step=plan]) table.ed td{padding:3px}
 </div>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 <div class="toast" id="toast"></div>
+<div class="tip" id="tip"></div>
 <script type="application/json" id="embedded-config"></script>
 <script id="solver">
 (function (G) {
@@ -762,13 +770,14 @@ body:not([data-step=plan]) table.ed td{padding:3px}
 
   const embedded = readEmbedded();
   const STORE = 'pallet-planner:' + (embedded && embedded.stamp ? embedded.stamp : 'local');
-  const VIEW_STORE = 'pallet-planner:view';
+  const VIEW_STORE = 'pallet-planner:view:v2';
   const startOnPlan = !!embedded || /^#c=/.test(location.hash);
   let state = loadState();
   let result = null, current = null, run = 0, timer = null, raf = 0;
+  let last3D = null, hover = null;
   const VIEW0 = { yaw: -2.05, pitch: 0.55, zoom: 1 };
-  const view = { ...VIEW0, explode: 0, labels: 'all', opacity: 0.7, padding: true, hl: -1, scale2d: 3 };
-  const PREFS = ['labels', 'opacity', 'padding', 'scale2d', 'explode', 'yaw', 'pitch', 'zoom'];
+  const view = { ...VIEW0, explode: 0, labels: 'objects', opacity: 0.7, padding: true, hl: -1, scale2d: 3, step: 'ship' };
+  const PREFS = ['step', 'labels', 'opacity', 'padding', 'scale2d', 'explode', 'yaw', 'pitch', 'zoom'];
   try { const v = JSON.parse(localStorage.getItem(VIEW_STORE) || '{}'); for (const k of PREFS) if (typeof v[k] === typeof view[k]) view[k] = v[k]; } catch (e) { }
   function saveView() { try { const v = {}; for (const k of PREFS) v[k] = view[k]; localStorage.setItem(VIEW_STORE, JSON.stringify(v)); } catch (e) { } }
 
@@ -830,26 +839,26 @@ body:not([data-step=plan]) table.ed td{padding:3px}
     return ['l', 'w', 'h'].map(f => `<td><input type="number" min="0.1" step="any" data-l="${list}" data-i="${i}" data-f="${f}" value="${x[f]}"></td>`).join('');
   }
   function renderBoxes() {
-    $('#boxesTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Min</th><th>Max</th><th></th></tr>` +
+    $('#boxesTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th data-tip="Keep upright: H always stays vertical. The box can still turn on the pallet, but never lies on its side.">↑</th><th data-tip="Min: the fewest boxes of this size the optimizer must use. Blank means 0.">Min</th><th data-tip="Max: the most boxes of this size the optimizer may use. Blank means no limit.">Max</th><th></th></tr>` +
       state.boxes.map((b, i) => `<tr class="${b.on ? '' : 'off'}">
         <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="on" ${b.on ? 'checked' : ''} title="Use this box size"></td>
         <td><input type="color" data-l="boxes" data-i="${i}" data-f="color" value="${b.color}"></td>
         <td><input type="text" class="nm" data-l="boxes" data-i="${i}" data-f="name" value="${esc(b.name)}"></td>
         ${dimCells('boxes', i, b)}
-        <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="upright" ${b.orient === 'upright' ? 'checked' : ''} title="Keep upright (H stays vertical)"></td>
-        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="min" value="${b.min ?? ''}" placeholder="0"></td>
-        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="max" value="${b.max ?? ''}" placeholder="∞"></td>
+        <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="upright" ${b.orient === 'upright' ? 'checked' : ''} data-tip="Keep upright: H always stays vertical. The box can still turn on the pallet, but never lies on its side."></td>
+        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="min" value="${b.min ?? ''}" placeholder="0" data-tip="Min: the fewest boxes of this size the optimizer must use. Blank means 0."></td>
+        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="max" value="${b.max ?? ''}" placeholder="∞" data-tip="Max: the most boxes of this size the optimizer may use. Blank means no limit."></td>
         <td><button class="x" data-del="boxes" data-i="${i}" title="Delete">×</button></td></tr>`).join('');
   }
   function renderObjects() {
-    $('#objectsTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Qty</th><th></th></tr>` +
+    $('#objectsTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th data-tip="Keep upright: H always stays vertical. The object can still turn on the pallet, but never lies on its side.">↑</th><th data-tip="Qty: how many of this object to ship.">Qty</th><th></th></tr>` +
       state.objects.map((o, i) => `<tr class="${o.on ? '' : 'off'}">
         <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="on" ${o.on ? 'checked' : ''} title="Ship this object"></td>
         <td><input type="color" data-l="objects" data-i="${i}" data-f="color" value="${o.color}"></td>
         <td><input type="text" class="nm" data-l="objects" data-i="${i}" data-f="name" value="${esc(o.name)}"></td>
         ${dimCells('objects', i, o)}
-        <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="upright" ${o.orient === 'upright' ? 'checked' : ''} title="Keep upright (H stays vertical)"></td>
-        <td><input type="number" min="0" step="1" data-l="objects" data-i="${i}" data-f="qty" value="${o.qty}"></td>
+        <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="upright" ${o.orient === 'upright' ? 'checked' : ''} data-tip="Keep upright: H always stays vertical. The object can still turn on the pallet, but never lies on its side."></td>
+        <td><input type="number" min="0" step="1" data-l="objects" data-i="${i}" data-f="qty" value="${o.qty}" data-tip="Qty: how many of this object to ship."></td>
         <td><button class="x" data-del="objects" data-i="${i}" title="Delete">×</button></td></tr>`).join('');
   }
   function renderCapUnit() {
@@ -1009,7 +1018,7 @@ body:not([data-step=plan]) table.ed td{padding:3px}
   });
 
   function go(step) {
-    view.step = step;
+    view.step = step; saveView();
     document.body.dataset.step = step;
     $$('.steps [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === step));
     window.scrollTo(0, 0);
@@ -1110,7 +1119,7 @@ body:not([data-step=plan]) table.ed td{padding:3px}
       for (const it of layer.items) {
         for (let s = 0; s < it.stack; s++) {
           const z0 = layer.z + ez + s * it.h;
-          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.h], color: colorOf(it), kind: it.kind, layer: li, it });
+          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.h], color: colorOf(it), kind: it.kind, layer: li, it, s });
         }
         if (view.padding && it.pad > 0.05) {
           const z0 = layer.z + ez + it.stack * it.h;
@@ -1157,8 +1166,8 @@ body:not([data-step=plan]) table.ed td{padding:3px}
   }
   function draw3D() {
     const c = $('#view3d');
-    c.style.width = '100%';
-    const W = c.clientWidth || 600, H = c.clientHeight || 560;
+    c.style.width = '100%'; c.style.height = '';
+    const W = c.clientWidth || 560, H = W;
     const g = sizeCanvas(c, W, H);
     g.clearRect(0, 0, W, H);
     if (!current) return;
@@ -1173,16 +1182,24 @@ body:not([data-step=plan]) table.ed td{padding:3px}
     const pc = P(ctr);
     const T = p => { const q = P(p); return [W / 2 + (q[0] - pc[0]) * s, H / 2 - (q[1] - pc[1]) * s]; };
     const order = sortBoxes(boxes, cam, P);
+    last3D = { order, T, cam, W, H };
     g.lineJoin = 'round';
+    const notes = [];
+    const note = (t, q) => { g.fillText(t, q[0], q[1]); const w = g.measureText(t).width; notes.push({ x: q[0] - w / 2 - 3, y: q[1] - 9, w: w + 6, h: 18 }); };
     g.font = `11px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const lx = T([L / 2, Wd + 10, -D]); g.fillText(`${fmt(L)} cm`, lx[0], lx[1]);
-    const ly = T([L + 12, Wd / 2, -D]); g.fillText(`${fmt(Wd)} cm`, ly[0], ly[1]);
+    note(`${fmt(L)} cm`, T([L / 2, Wd + 10, -D]));
+    note(`${fmt(Wd)} cm`, T([L + 12, Wd / 2, -D]));
     for (const b of order) drawBox(g, b, cam, T);
+    const hb = hover && order.find(b => b.it === hover.it && b.s === hover.s);
+    if (hb) {
+      g.globalAlpha = 1; g.strokeStyle = '#1d2330'; g.lineWidth = 2.2;
+      for (const face of faceList(hb.c, cam.d, false)) { g.beginPath(); face.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.stroke(); }
+    }
     g.globalAlpha = 1;
     g.font = `600 12px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const f = T([L / 2, -10, -D]); g.fillText('FRONT', f[0], f[1]);
-    const o = T([0, 0, -D]); g.font = `11px ${FONT}`; g.fillText('0,0', o[0] - 14, o[1] + 6);
-    drawLabels(g, plan, T, W, H);
+    note('FRONT', T([L / 2, -10, -D]));
+    const o = T([0, 0, -D]); g.font = `11px ${FONT}`; note('0,0', [o[0] - 14, o[1] + 6]);
+    drawLabels(g, plan, T, W, H, order, cam, notes);
   }
   function faceList(c, d, back) {
     const [x0, y0, z0, x1, y1, z1] = c, out = [];
@@ -1199,7 +1216,60 @@ body:not([data-step=plan]) table.ed td{padding:3px}
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
-  function drawLabels(g, plan, T, W, H) {
+  const LBL = { C: 4, S: 6, prev: new WeakMap(), cv: null };
+  function occupancy(order, cam, T, W, H, notes) {
+    const C = LBL.C, gw = Math.max(1, Math.ceil(W / C)), gh = Math.max(1, Math.ceil(H / C));
+    if (!LBL.cv) LBL.cv = document.createElement('canvas');
+    const m = LBL.cv;
+    if (m.width !== gw) m.width = gw;
+    if (m.height !== gh) m.height = gh;
+    const g = m.getContext('2d', { willReadFrequently: true });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, gw, gh);
+    g.setTransform(1 / C, 0, 0, 1 / C, 0, 0); g.fillStyle = '#000';
+    for (const b of order) for (const f of faceList(b.c, cam.d, false)) {
+      g.beginPath(); f.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.fill();
+    }
+    for (const r of notes) g.fillRect(r.x, r.y, r.w, r.h);
+    const px = g.getImageData(0, 0, gw, gh).data, cell = new Float64Array(gw * gh);
+    for (let i = 0; i < cell.length; i++) cell[i] = 4 * px[i * 4 + 3] / 255;
+    return { gw, gh, cell, sat: new Float64Array((gw + 1) * (gh + 1)) };
+  }
+  function buildSat(o) {
+    const { gw, gh, cell, sat } = o, k = gw + 1;
+    for (let y = 0; y < gh; y++) {
+      let row = 0;
+      for (let x = 0; x < gw; x++) { row += cell[y * gw + x]; sat[(y + 1) * k + x + 1] = sat[y * k + x + 1] + row; }
+    }
+  }
+  function cellRange(o, x, y, w, h) {
+    const C = LBL.C;
+    return [Math.max(0, Math.floor(x / C)), Math.max(0, Math.floor(y / C)), Math.min(o.gw, Math.ceil((x + w) / C)), Math.min(o.gh, Math.ceil((y + h) / C))];
+  }
+  function rectCost(o, x, y, w, h) {
+    const [x0, y0, x1, y1] = cellRange(o, x, y, w, h), k = o.gw + 1, s = o.sat;
+    if (x1 <= x0 || y1 <= y0) return 0;
+    return (s[y1 * k + x1] - s[y0 * k + x1] - s[y1 * k + x0] + s[y0 * k + x0]) * LBL.C * LBL.C;
+  }
+  function markRect(o, r, v) {
+    const [x0, y0, x1, y1] = cellRange(o, r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) o.cell[y * o.gw + x] += v;
+    buildSat(o);
+  }
+  function segRect(x0, y0, x1, y1, r) {
+    let t0 = 0, t1 = 1;
+    const dx = x1 - x0, dy = y1 - y0;
+    for (const [p, q] of [[-dx, x0 - r.x], [dx, r.x + r.w - x0], [-dy, y0 - r.y], [dy, r.y + r.h - y0]]) {
+      if (Math.abs(p) < 1e-9) { if (q < 0) return false; continue; }
+      const t = q / p;
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return t1 - t0 > 1e-6;
+  }
+  function segSeg(a, b, c, d) {
+    const cr = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    return cr(a, b, c) * cr(a, b, d) < 0 && cr(c, d, a) * cr(c, d, b) < 0;
+  }
+  function drawLabels(g, plan, T, W, H, order, cam, notes) {
     if (view.labels === 'none') return;
     const list = [];
     plan.layers.forEach((layer, li) => {
@@ -1211,27 +1281,54 @@ body:not([data-step=plan]) table.ed td{padding:3px}
     });
     list.sort((p, q) => (p.dim - q.dim) || (p.it.kind === q.it.kind ? q.vol - p.vol : p.it.kind === 'object' ? -1 : 1));
     g.font = `600 11px ${FONT}`;
-    const placed = [], h = 18;
-    const ring = [[0, 0]];
-    for (let r = 1; r <= 7; r++) for (const v of [[0, -r], [0, r], [r, 0], [-r, 0], [r, -r], [-r, -r], [r, r], [-r, r]]) ring.push(v);
-    const overlap = (p, q) => Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) + 3) * Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) + 3);
+    const occ = occupancy(order, cam, T, W, H, notes);
+    buildSat(occ);
+    const placed = [], h = 18, S = list.length > 20 ? 8 : LBL.S;
     for (const lb of list) {
-      const w = g.measureText(lb.text).width + 24;
-      let best = null;
-      for (const [dx, dy] of ring) {
-        const x = Math.min(Math.max(2, lb.a[0] - w / 2 + dx * w * 0.6), W - w - 2);
-        const y = Math.min(Math.max(2, lb.a[1] - h / 2 + dy * (h + 4)), H - h - 2);
-        const r = { x, y, w, h };
-        const ov = placed.reduce((t, p) => t + overlap(p, r), 0);
-        if (!best || ov < best.ov) best = { r, ov };
-        if (!ov) break;
+      const w = g.measureText(lb.text).width + 24, [ax, ay] = lb.a, prev = LBL.prev.get(lb.it);
+      const maxX = Math.max(2, W - w - 2), maxY = Math.max(2, H - h - 2);
+      const cand = [];
+      if (prev) cand.push(ax + prev[0], ay + prev[1]);
+      cand.push(ax - w / 2, ay - h / 2);
+      for (let y = 2; y <= maxY; y += S) for (let x = 2; x <= maxX; x += S) cand.push(x, y);
+      const n = cand.length / 2, cheap = new Float64Array(n);
+      let lo = 0;
+      for (let i = 0; i < n; i++) {
+        const x = cand[2 * i] = Math.min(Math.max(2, cand[2 * i]), maxX), y = cand[2 * i + 1] = Math.min(Math.max(2, cand[2 * i + 1]), maxY);
+        const nx = Math.min(Math.max(ax, x), x + w), ny = Math.min(Math.max(ay, y), y + h);
+        cheap[i] = 2 * Math.hypot(nx - ax, ny - ay) + (prev ? Math.hypot(x - ax - prev[0], y - ay - prev[1]) : 0) + rectCost(occ, x - 3, y - 3, w + 6, h + 6);
+        if (cheap[i] < cheap[lo]) lo = i;
       }
-      placed.push({ ...best.r, lb });
+      let best = null;
+      const full = i => {
+        const x = cand[2 * i], y = cand[2 * i + 1], r = { x, y, w, h };
+        const nx = Math.min(Math.max(ax, x), x + w), ny = Math.min(Math.max(ay, y), y + h);
+        let cost = cheap[i];
+        for (const p of placed) {
+          if (best && cost >= best.cost) return;
+          if (segRect(ax, ay, nx, ny, p)) cost += 3000;
+          if (segRect(p.lb.a[0], p.lb.a[1], p.nx, p.ny, r)) cost += 3000;
+          if (segSeg([ax, ay], [nx, ny], p.lb.a, [p.nx, p.ny])) cost += 600;
+        }
+        if (!best || cost < best.cost) best = { x, y, nx, ny, cost };
+      };
+      full(lo);
+      let budget = 600, from = cheap[lo];
+      for (const band of [300, 1500, 6000, Infinity]) {
+        const to = cheap[lo] + band;
+        for (let i = 0; i < n && budget > 0; i++) if (i !== lo && cheap[i] >= from && cheap[i] < to && cheap[i] < best.cost) { budget--; full(i); }
+        from = to;
+        if (budget <= 0 || best.cost < to) break;
+      }
+      const r = { x: best.x, y: best.y, w, h, nx: best.nx, ny: best.ny, lb };
+      LBL.prev.set(lb.it, [r.x - ax, r.y - ay]);
+      placed.push(r);
+      markRect(occ, r, 60);
     }
     g.lineWidth = 1;
     for (const p of placed) {
       const ax = p.lb.a[0], ay = p.lb.a[1];
-      const nx = Math.min(Math.max(ax, p.x), p.x + p.w), ny = Math.min(Math.max(ay, p.y), p.y + p.h);
+      const nx = p.nx, ny = p.ny;
       if (Math.hypot(nx - ax, ny - ay) < 3) continue;
       g.globalAlpha = p.lb.dim ? 0.3 : 1;
       g.strokeStyle = 'rgba(29,35,48,0.65)';
@@ -1278,11 +1375,74 @@ body:not([data-step=plan]) table.ed td{padding:3px}
   }
   function req3D() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw3D(); }); }
 
+  const tip = $('#tip');
+  function showTip(html, x, y, below) {
+    tip.innerHTML = html; tip.classList.add('show');
+    const r = tip.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    let left = below ? x - r.width / 2 : x + 14, top = below ? y + 6 : y + 16;
+    if (top + r.height > vh - 6) top = below ? below.top - r.height - 6 : y - r.height - 10;
+    left = Math.min(Math.max(6, left), vw - r.width - 6);
+    tip.style.left = left + 'px'; tip.style.top = Math.max(6, top) + 'px';
+  }
+  function hideTip() { tip.classList.remove('show'); }
+  document.addEventListener('pointerover', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    showTip(esc(el.dataset.tip), r.left + r.width / 2, r.bottom, r);
+  });
+  document.addEventListener('pointerout', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (el && !el.contains(e.relatedTarget)) hideTip();
+  });
+
+  function inPoly(x, y, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function hit3D(x, y) {
+    if (!last3D) return null;
+    const { order, T, cam } = last3D;
+    for (let i = order.length - 1; i >= 0; i--) {
+      const b = order[i];
+      if (!b.it || (b.kind !== 'box' && b.kind !== 'object')) continue;
+      if (view.hl >= 0 && b.layer !== view.hl) continue;
+      if (faceList(b.c, cam.d, false).some(f => inPoly(x, y, f.p.map(T)))) return b;
+    }
+    return null;
+  }
+  function tipFor(b) {
+    const it = b.it, n = v => fmt(v, 1);
+    const rows = [`<b>${esc(it.name)}</b> <span class="m">${it.kind === 'object' ? 'Object' : 'Box'}</span>`,
+      `${n(it.l)} × ${n(it.w)} × ${n(it.h)} cm` + (it.kind === 'box' ? ` <span class="m">· ${fmt(it.l * it.w * it.h / 1000, 1)} L</span>` : '')];
+    const extra = [`Layer ${b.layer + 1}`];
+    if (it.stack > 1) extra.push(`stack ${b.s + 1} of ${it.stack}`);
+    if (it.pad > 0.05) extra.push(`${n(it.pad)} cm padding on top`);
+    if (it.pinned) extra.push('pinned');
+    rows.push(`<span class="m">${extra.join(' · ')}</span>`);
+    return rows.join('<br>');
+  }
+  function setHover(b) {
+    const same = b && hover && b.it === hover.it && b.s === hover.s;
+    if (!same && (b || hover)) { hover = b ? { it: b.it, s: b.s } : null; req3D(); }
+  }
+
   const cv = $('#view3d');
   let drag = null;
-  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); hideTip(); setHover(null); });
+  cv.addEventListener('pointerleave', () => { hideTip(); setHover(null); });
   cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag) {
+      const r = cv.getBoundingClientRect(), b = hit3D(e.clientX - r.left, e.clientY - r.top);
+      setHover(b);
+      cv.style.cursor = b ? 'pointer' : '';
+      if (b) showTip(tipFor(b), e.clientX, e.clientY); else hideTip();
+      return;
+    }
     view.yaw -= (e.clientX - drag.x) * 0.01;
     view.pitch = Math.min(1.5707, Math.max(-0.2, view.pitch + (e.clientY - drag.y) * 0.01));
     drag = { x: e.clientX, y: e.clientY }; req3D();
@@ -1509,8 +1669,9 @@ body:not([data-step=plan]) table.ed td{padding:3px}
   let lastW3 = 0;
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW3) { lastW3 = w; draw3D(); drawSide(); } }).observe($('#view3d').parentElement);
 
+  save();
   renderForms();
-  go(startOnPlan ? 'plan' : 'ship');
+  go(startOnPlan ? 'plan' : ['ship', 'pack', 'plan'].includes(view.step) ? view.step : 'ship');
   optimize();
 })();
 </script>
