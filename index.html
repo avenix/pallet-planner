@@ -6,8 +6,10 @@
 <title>Pallet Planner</title>
 <meta name="description" content="Plan how to load a pallet: which boxes to buy, how many, and where everything goes. Runs fully in your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E">
+<script>try{const t=localStorage.getItem('pallet-planner:theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
-:root{--bg:#f5f6f8;--panel:#fff;--ink:#1d2330;--muted:#6b7385;--line:#e2e5eb;--accent:#3b5bdb;--warn:#c92a2a;--ok:#2b8a3e;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root{color-scheme:light;--bg:#f5f6f8;--panel:#fff;--field:#fff;--soft:#f7f8fb;--soft2:#fbfbfd;--sel:#eef2ff;--hov:#f5f7ff;--ring:#c5d0fa;--hl:#aab2c0;--ink:#1d2330;--muted:#6b7385;--tick:#9aa1af;--lead:rgba(29,35,48,.65);--guide:rgba(29,35,48,.35);--v3a:#fbfcfe;--bubble:rgba(255,255,255,.95);--v3b:#e9edf3;--line:#e2e5eb;--accent:#3b5bdb;--warn:#c92a2a;--ok:#2b8a3e;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;--bg:#11141a;--panel:#1a1e27;--field:#232835;--soft:#222734;--soft2:#1f2430;--sel:#26305a;--hov:#232a42;--ring:#3a4a8f;--hl:#4a5468;--ink:#e6e9ef;--muted:#99a1b3;--tick:#5f6779;--lead:rgba(230,233,239,.6);--guide:rgba(230,233,239,.3);--v3a:#232835;--bubble:rgba(35,40,53,.95);--v3b:#14171e;--line:#2d3340;--accent:#6b8cff;--warn:#ff6b6b;--ok:#51cf66}
 *{box-sizing:border-box}
 body{margin:0;font:13px/1.4 var(--font);color:var(--ink);background:var(--bg)}
 header{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;flex-wrap:wrap}
@@ -15,8 +17,8 @@ header h1{font-size:16px;margin:0;white-space:nowrap}
 #status{color:var(--muted);font-size:12px}
 header .sp{flex:1}
 .actions{display:flex;gap:6px;flex-wrap:wrap}
-button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 9px;cursor:pointer;color:var(--ink)}
-button:hover:not(:disabled){border-color:#aab2c0}
+button{font:inherit;border:1px solid var(--line);background:var(--field);border-radius:6px;padding:4px 9px;cursor:pointer;color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--hl)}
 button:disabled{opacity:.35;cursor:default}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 button.x{border:none;color:var(--muted);padding:2px 5px;font-size:15px;line-height:1}
@@ -28,11 +30,11 @@ section{margin-bottom:18px}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 7px;font-weight:600}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
 .grid2 label{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--muted)}
-input,select{font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 4px;background:#fff;color:var(--ink)}
-input:focus,select:focus{outline:2px solid #c5d0fa;border-color:var(--accent)}
+input,select{font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 4px;background:var(--field);color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--ring);border-color:var(--accent)}
 input[type=number]{width:50px}
 .grid2 input[type=number]{width:70px}
-input[type=color]{width:30px;height:22px;padding:1px;border:1px solid var(--line);border-radius:5px;background:#fff;cursor:pointer;vertical-align:middle}
+input[type=color]{width:30px;height:22px;padding:1px;border:1px solid var(--line);border-radius:5px;background:var(--field);cursor:pointer;vertical-align:middle}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 input[type=color]::-webkit-color-swatch{border:none;border-radius:3px}
 input[type=color]::-moz-color-swatch{border:none;border-radius:3px}
@@ -48,7 +50,7 @@ table.ed tr.off td:not(:first-child){opacity:.4}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .add{margin-top:6px}
 ol.obj{list-style:none;margin:0;padding:0}
-ol.obj li{display:flex;gap:7px;align-items:flex-start;padding:6px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;background:#fbfbfd}
+ol.obj li{display:flex;gap:7px;align-items:flex-start;padding:6px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;background:var(--soft2)}
 ol.obj li.off{opacity:.45}
 ol.obj .rank{font-weight:700;color:var(--accent);width:14px;text-align:center}
 ol.obj .ol{flex:1;display:flex;flex-direction:column}
@@ -65,7 +67,7 @@ ol.obj .mv button{padding:1px 6px}
 .card-h .ctl{display:flex;gap:12px;align-items:center;color:var(--muted);flex-wrap:wrap}
 .card-h .ctl label{display:flex;gap:5px;align-items:center}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
-.kpi{background:#f7f8fb;border-radius:8px;padding:8px 10px}
+.kpi{background:var(--soft);border-radius:8px;padding:8px 10px}
 .kpi .v{font-size:20px;font-weight:650}
 .kpi .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 .kpi .s{color:var(--muted);font-size:11.5px}
@@ -77,11 +79,11 @@ table.list td.n,table.list th.n{text-align:right;white-space:nowrap}
 .warn{color:var(--warn);margin:8px 0 0;padding-left:18px}
 .okmsg{color:var(--ok);margin-top:8px}
 .split{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-#view3d{width:100%;max-width:560px;aspect-ratio:1;height:auto;margin:0 auto;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
+#view3d{width:100%;max-width:560px;aspect-ratio:1;height:auto;margin:0 auto;display:block;cursor:grab;border-radius:8px;background:linear-gradient(var(--v3a),var(--v3b));touch-action:none}
 #view3d:active{cursor:grabbing}
 .layers{display:flex;flex-wrap:wrap;gap:14px}
-.layer{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:#fff}
-.layer.hl{border-color:var(--accent);box-shadow:0 0 0 2px #c5d0fa}
+.layer{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:var(--panel)}
+.layer.hl{border-color:var(--accent);box-shadow:0 0 0 2px var(--ring)}
 .layer .lh{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
 .layer .lh span{color:var(--muted);font-size:11.5px}
 .legend{font-size:11px;color:var(--muted);margin-top:4px;max-width:520px}
@@ -89,13 +91,13 @@ canvas{display:block}
 #sideView{margin:0 auto}
 #alts table{width:100%}
 #alts tr{cursor:pointer}
-#alts tr.sel td{background:#eef2ff}
-#alts tr:hover td{background:#f5f7ff}
+#alts tr.sel td{background:var(--sel)}
+#alts tr:hover td{background:var(--hov)}
 .muted{color:var(--muted)}
 .steps{display:flex;gap:2px;margin-left:8px}
 .steps button{border:none;background:none;color:var(--muted);padding:5px 10px;border-radius:999px}
 .steps button b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--line);color:var(--ink);font-size:11px;margin-right:6px}
-.steps button.on{background:#eef2ff;color:var(--accent);font-weight:600}
+.steps button.on{background:var(--sel);color:var(--accent);font-weight:600}
 .steps button.on b{background:var(--accent);color:#fff}
 .grp{display:none;font-size:13px;font-weight:650;margin:4px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
 .grp:first-child{border-top:none;padding-top:0}
@@ -104,7 +106,7 @@ canvas{display:block}
 .nav{display:flex;gap:8px;align-items:center;margin-top:4px}
 .nav .sp{flex:1}
 .nav button{padding:7px 14px}
-.totals{margin-top:10px;padding:9px 11px;background:#f7f8fb;border-radius:8px}
+.totals{margin-top:10px;padding:9px 11px;background:var(--soft);border-radius:8px}
 body[data-step=plan] .grp{display:block}
 body[data-step=plan] .intro,body[data-step=plan] .nav{display:none}
 body[data-step=ship] aside [data-s]:not([data-s=ship]),body[data-step=pack] aside [data-s]:not([data-s=pack]){display:none}
@@ -115,12 +117,15 @@ body:not([data-step=plan]) aside section{background:var(--panel);border:1px soli
 body:not([data-step=plan]) aside h2{font-size:12px}
 body:not([data-step=plan]) table.ed input[type=number]{width:64px}
 body:not([data-step=plan]) table.ed td{padding:3px}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2330;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2330;border:1px solid transparent;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:.95}
 .tip{position:fixed;z-index:60;max-width:260px;background:#1d2330;color:#fff;padding:7px 10px;border-radius:7px;font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .tip.show{opacity:.97}
 .tip b{font-weight:600}
 .tip .m{color:#b9c0cf}
+:root[data-theme=dark] .toast,:root[data-theme=dark] .tip{background:#2a3040;border-color:#3a4252}
+.tip{border:1px solid transparent}
+#btnTheme{min-width:30px}
 [data-tip]{cursor:help}
 input[data-tip],button[data-tip]{cursor:auto}
 input[type=checkbox][data-tip]{cursor:pointer}
@@ -154,6 +159,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     <button id="btnJson" title="Export the setup as JSON">⬇ JSON</button>
     <button id="btnImport" title="Import a JSON setup">⬆ Import</button>
     <button id="btnPrint" title="Print or save as PDF">🖨 Print</button>
+    <button id="btnTheme" title="Switch between light and dark mode">🌙</button>
   </div>
 </header>
 <div class="wrap">
@@ -281,7 +287,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
       boxes: [
         { id: 'std', name: 'Standard', l: 60, w: 35, h: 35, color: '#f4a259' },
         { id: 'compact', name: 'Compact', l: 60, w: 30, h: 30, color: '#e9c46a' },
-        { id: 'obiL', name: 'OBI Large', l: 80, w: 60, h: 50, color: '#8ab17d' },
+        { id: 'obiL', name: 'OBI Large', l: 67, w: 35, h: 35, color: '#8ab17d' },
         { id: 'obiM', name: 'OBI Medium', l: 60, w: 40, h: 40, color: '#7fb7be' },
         { id: 'small', name: 'Small', l: 23, w: 22, h: 13, color: '#c08497' }
       ].map(b => ({ on: true, orient: 'any', min: null, max: null, ...b })),
@@ -754,7 +760,10 @@ input[type=checkbox][data-tip]{cursor:pointer}
 (function () {
   'use strict';
   const S = globalThis.Solver;
-  const ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  const ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML.replace(/^<html([^>]*?) data-theme="\w+"/, '<html$1');
+  const TH = {};
+  function readTheme() { const cs = getComputedStyle(document.documentElement); for (const k of ['ink', 'muted', 'tick', 'lead', 'guide', 'warn', 'panel', 'bubble']) TH[k] = cs.getPropertyValue('--' + k).trim(); }
+  readTheme();
   const FONT = getComputedStyle(document.body).getPropertyValue('--font') || 'sans-serif';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -1186,17 +1195,17 @@ input[type=checkbox][data-tip]{cursor:pointer}
     g.lineJoin = 'round';
     const notes = [];
     const note = (t, q) => { g.fillText(t, q[0], q[1]); const w = g.measureText(t).width; notes.push({ x: q[0] - w / 2 - 3, y: q[1] - 9, w: w + 6, h: 18 }); };
-    g.font = `11px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `11px ${FONT}`; g.fillStyle = TH.muted; g.textAlign = 'center'; g.textBaseline = 'middle';
     note(`${fmt(L)} cm`, T([L / 2, Wd + 10, -D]));
     note(`${fmt(Wd)} cm`, T([L + 12, Wd / 2, -D]));
     for (const b of order) drawBox(g, b, cam, T);
     const hb = hover && order.find(b => b.it === hover.it && b.s === hover.s);
     if (hb) {
-      g.globalAlpha = 1; g.strokeStyle = '#1d2330'; g.lineWidth = 2.2;
+      g.globalAlpha = 1; g.strokeStyle = TH.ink; g.lineWidth = 2.2;
       for (const face of faceList(hb.c, cam.d, false)) { g.beginPath(); face.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.stroke(); }
     }
     g.globalAlpha = 1;
-    g.font = `600 12px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `600 12px ${FONT}`; g.fillStyle = TH.muted; g.textAlign = 'center'; g.textBaseline = 'middle';
     note('FRONT', T([L / 2, -10, -D]));
     const o = T([0, 0, -D]); g.font = `11px ${FONT}`; note('0,0', [o[0] - 14, o[1] + 6]);
     drawLabels(g, plan, T, W, H, order, cam, notes);
@@ -1331,20 +1340,20 @@ input[type=checkbox][data-tip]{cursor:pointer}
       const nx = p.nx, ny = p.ny;
       if (Math.hypot(nx - ax, ny - ay) < 3) continue;
       g.globalAlpha = p.lb.dim ? 0.3 : 1;
-      g.strokeStyle = 'rgba(29,35,48,0.65)';
+      g.strokeStyle = TH.lead;
       g.beginPath(); g.moveTo(ax, ay); g.lineTo(nx, ny); g.stroke();
-      g.fillStyle = '#1d2330'; g.beginPath(); g.arc(ax, ay, 2.6, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = TH.ink; g.beginPath(); g.arc(ax, ay, 2.6, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = TH.panel; g.stroke();
     }
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const p of placed) {
       const c = colorOf(p.lb.it);
       g.globalAlpha = p.lb.dim ? 0.35 : 1;
       rrect(g, p.x, p.y, p.w, p.h, 9);
-      g.fillStyle = 'rgba(255,255,255,0.95)'; g.fill();
+      g.fillStyle = TH.bubble; g.fill();
       g.strokeStyle = c; g.lineWidth = p.lb.it.kind === 'object' ? 2 : 1.2; g.stroke();
       g.fillStyle = c; g.beginPath(); g.arc(p.x + 9, p.y + h / 2, 4, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#1d2330'; g.fillText(p.lb.text, p.x + 17, p.y + h / 2 + 0.5);
+      g.fillStyle = TH.ink; g.fillText(p.lb.text, p.x + 17, p.y + h / 2 + 0.5);
     }
     g.globalAlpha = 1;
   }
@@ -1511,7 +1520,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
       g.globalAlpha = 1;
     });
     g.strokeStyle = '#8a6a3c'; g.lineWidth = 1.5; g.strokeRect(X(0), Y(W), L * scale, W * scale);
-    g.fillStyle = '#6b7385'; g.strokeStyle = '#9aa1af'; g.lineWidth = 1; g.font = `10px ${FONT}`;
+    g.fillStyle = TH.muted; g.strokeStyle = TH.tick; g.lineWidth = 1; g.font = `10px ${FONT}`;
     g.textAlign = 'center'; g.textBaseline = 'top';
     const stepLbl = scale < 2.5 ? 40 : 20;
     for (let x = 0; x <= L + 1e-6; x += 10) {
@@ -1566,15 +1575,15 @@ input[type=checkbox][data-tip]{cursor:pointer}
     g.globalAlpha = 1;
     g.font = `11px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left';
     for (const l of plan.layers) {
-      g.strokeStyle = 'rgba(29,35,48,0.35)'; g.setLineDash([4, 3]);
+      g.strokeStyle = TH.guide; g.setLineDash([4, 3]);
       g.beginPath(); g.moveTo(X(0), Z(l.z + l.h)); g.lineTo(X(L) + 6, Z(l.z + l.h)); g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#1d2330';
+      g.fillStyle = TH.ink;
       if (l.h * s >= 10) g.fillText(`L${l.index + 1} · ${fmt(l.h, 1)} cm`, X(L) + 10, Z(l.z + l.h / 2));
     }
-    g.strokeStyle = '#c92a2a'; g.setLineDash([6, 4]);
+    g.strokeStyle = TH.warn; g.setLineDash([6, 4]);
     g.beginPath(); g.moveTo(X(0) - 4, Z(maxH)); g.lineTo(X(L) + 6, Z(maxH)); g.stroke(); g.setLineDash([]);
-    g.fillStyle = '#c92a2a'; g.fillText(`max ${fmt(maxH)} cm`, X(L) + 10, Z(maxH));
-    g.fillStyle = '#6b7385'; g.textAlign = 'right'; g.strokeStyle = '#9aa1af';
+    g.fillStyle = TH.warn; g.fillText(`max ${fmt(maxH)} cm`, X(L) + 10, Z(maxH));
+    g.fillStyle = TH.muted; g.textAlign = 'right'; g.strokeStyle = TH.tick;
     for (let z = 0; z <= top + 1e-6; z += 20) {
       g.beginPath(); g.moveTo(X(0) - 5, Z(z)); g.lineTo(X(0), Z(z)); g.stroke();
       g.fillText(String(z), X(0) - 8, Z(z));
@@ -1624,13 +1633,13 @@ input[type=checkbox][data-tip]{cursor:pointer}
     const out = document.createElement('canvas');
     out.width = maxW + 2 * pad; out.height = y + rowH + pad;
     const g = out.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
-    g.fillStyle = '#1d2330'; g.font = `700 ${18 * dpr}px ${FONT}`; g.textBaseline = 'top';
+    g.fillStyle = TH.panel; g.fillRect(0, 0, out.width, out.height);
+    g.fillStyle = TH.ink; g.font = `700 ${18 * dpr}px ${FONT}`; g.textBaseline = 'top';
     g.fillText(`Pallet plan · ${fmt(state.pallet.l)} × ${fmt(state.pallet.w)} cm · load height ${fmt(current.plan.height, 1)} cm`, pad, 16 * dpr);
-    g.font = `${13 * dpr}px ${FONT}`; g.fillStyle = '#6b7385';
+    g.font = `${13 * dpr}px ${FONT}`; g.fillStyle = TH.muted;
     g.fillText(`${mixText(current.plan)} · ${fmt(current.m.capL, 0)} L box capacity · fill ${fmt((1 - current.m.waste) * 100, 1)} %`, pad, 42 * dpr);
     parts.forEach((p, i) => {
-      g.fillStyle = '#6b7385'; g.font = `600 ${11 * dpr}px ${FONT}`;
+      g.fillStyle = TH.muted; g.font = `600 ${11 * dpr}px ${FONT}`;
       g.fillText(p.t, pos[i].x, pos[i].y - 16 * dpr);
       g.drawImage(p.c, pos[i].x, pos[i].y);
     });
@@ -1665,7 +1674,16 @@ input[type=checkbox][data-tip]{cursor:pointer}
   });
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { draw3D(); drawSide(); }, 120); });
-  window.addEventListener('beforeprint', () => { draw3D(); drawSide(); });
+  const root = document.documentElement, THEME_STORE = 'pallet-planner:theme';
+  function themeIcon() { $('#btnTheme').textContent = root.dataset.theme === 'dark' ? '☀️' : '🌙'; }
+  function setTheme(t) { root.dataset.theme = t; readTheme(); themeIcon(); if (current) renderResults(); }
+  themeIcon();
+  $('#btnTheme').addEventListener('click', () => { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_STORE, t); } catch (e) { } setTheme(t); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { let t = null; try { t = localStorage.getItem(THEME_STORE); } catch (err) { } if (!t) setTheme(e.matches ? 'dark' : 'light'); });
+  let printTheme = null;
+  window.addEventListener('beforeprint', () => { printTheme = root.dataset.theme; if (printTheme === 'dark') setTheme('light'); else { draw3D(); drawSide(); } });
+  window.addEventListener('afterprint', () => { if (printTheme === 'dark') setTheme('dark'); printTheme = null; });
+
   let lastW3 = 0;
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW3) { lastW3 = w; draw3D(); drawSide(); } }).observe($('#view3d').parentElement);
 
