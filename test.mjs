@@ -99,7 +99,9 @@ await test('"fewest boxes" first beats default on box count (stable stacking off
   cfg.objectives.order = ['boxes', 'waste', 'types', 'padding'].map(id => ({ id, on: true, w: 1 }));
   const r = await S.optimize(cfg, { budgetMs: 1000 });
   assert.ok(r.best.m.feasible);
-  assert.ok(r.best.m.boxes <= 2, `got ${r.best.m.boxes}`);
+  const maxVolL = Math.max(...cfg.boxes.map(b => b.l * b.w * b.h / 1000));
+  const fewest = Math.ceil(S.requirement(cfg).liters / maxVolL - 1e-9);
+  assert.equal(r.best.m.boxes, fewest, `got ${r.best.m.boxes}, fewest possible is ${fewest}`);
 });
 
 await test('disabled box sizes are never used', async () => {
