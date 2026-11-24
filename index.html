@@ -30,7 +30,11 @@ input,select{font:inherit;border:1px solid var(--line);border-radius:4px;padding
 input:focus,select:focus{outline:2px solid #c5d0fa;border-color:var(--accent)}
 input[type=number]{width:50px}
 .grid2 input[type=number]{width:70px}
-input[type=color]{width:20px;height:20px;padding:0;border:none;background:none;cursor:pointer;vertical-align:middle}
+input[type=color]{width:30px;height:22px;padding:1px;border:1px solid var(--line);border-radius:5px;background:#fff;cursor:pointer;vertical-align:middle}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:none;border-radius:3px}
+input[type=color]::-moz-color-swatch{border:none;border-radius:3px}
+table.list input[type=color]{width:24px;height:18px;margin-right:6px}
 input[type=checkbox]{margin:0;vertical-align:middle}
 table.ed{width:100%;border-collapse:collapse}
 table.ed th{font-weight:500;color:var(--muted);font-size:10.5px;text-align:left;padding:0 2px 3px}
@@ -86,6 +90,29 @@ canvas{display:block}
 #alts tr.sel td{background:#eef2ff}
 #alts tr:hover td{background:#f5f7ff}
 .muted{color:var(--muted)}
+.steps{display:flex;gap:2px;margin-left:8px}
+.steps button{border:none;background:none;color:var(--muted);padding:5px 10px;border-radius:999px}
+.steps button b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--line);color:var(--ink);font-size:11px;margin-right:6px}
+.steps button.on{background:#eef2ff;color:var(--accent);font-weight:600}
+.steps button.on b{background:var(--accent);color:#fff}
+.grp{display:none;font-size:13px;font-weight:650;margin:4px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+.grp:first-child{border-top:none;padding-top:0}
+.intro h1{font-size:22px;margin:4px 0 6px}
+.intro p{color:var(--muted);margin:0 0 16px;font-size:13.5px;max-width:640px}
+.nav{display:flex;gap:8px;align-items:center;margin-top:4px}
+.nav .sp{flex:1}
+.nav button{padding:7px 14px}
+.totals{margin-top:10px;padding:9px 11px;background:#f7f8fb;border-radius:8px}
+body[data-step=plan] .grp{display:block}
+body[data-step=plan] .intro,body[data-step=plan] .nav{display:none}
+body[data-step=ship] aside [data-s]:not([data-s=ship]),body[data-step=pack] aside [data-s]:not([data-s=pack]){display:none}
+body:not([data-step=plan]) main{display:none}
+body:not([data-step=plan]) .wrap{display:block}
+body:not([data-step=plan]) aside{position:static;height:auto;border:none;background:none;max-width:880px;margin:0 auto;padding:22px 16px 40px}
+body:not([data-step=plan]) aside section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+body:not([data-step=plan]) aside h2{font-size:12px}
+body:not([data-step=plan]) table.ed input[type=number]{width:64px}
+body:not([data-step=plan]) table.ed td{padding:3px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2330;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:.95}
 @media (max-width:1000px){.wrap{grid-template-columns:1fr}aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}.split{grid-template-columns:1fr}}
@@ -102,6 +129,11 @@ canvas{display:block}
 <body>
 <header>
   <h1>📦 Pallet Planner</h1>
+  <nav class="steps">
+    <button data-go="ship"><b>1</b>What to ship</button>
+    <button data-go="pack"><b>2</b>Pallet &amp; boxes</button>
+    <button data-go="plan"><b>3</b>Plan</button>
+  </nav>
   <span id="status"></span>
   <span class="sp"></span>
   <div class="actions">
@@ -117,54 +149,70 @@ canvas{display:block}
 </header>
 <div class="wrap">
 <aside>
-  <section>
-    <h2>Pallet</h2>
-    <div class="grid2">
-      <label>Length (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="l"></label>
-      <label>Width (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="w"></label>
-      <label>Max load height (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="maxH"></label>
-      <label>Pallet deck (cm)<input type="number" min="0" step="any" data-l="pallet" data-f="deck"></label>
-      <label>Search time (s)<input type="number" min="0.2" max="30" step="0.5" data-l="root" data-f="searchS"></label>
-    </div>
-    <p class="hint">Max load height is measured from the top of the pallet deck.</p>
+  <div class="intro" data-s="ship"><h1>What do you want to ship?</h1><p>List the objects that go on the pallet. Then say how much box capacity you need. The boxes come on top of these objects: objects never count toward the box capacity.</p></div>
+  <div class="grp">What to ship</div>
+  <section data-s="ship">
+    <h2>Objects to ship</h2>
+    <table class="ed" id="objectsTbl"></table>
+    <button class="add" data-add="objects">+ Object</button>
+    <p class="hint">Ticked objects are always loaded. Click a color to change it.</p>
   </section>
-  <section>
+  <section data-s="ship">
     <h2>Box capacity you need</h2>
     <div class="row">
       <input type="number" min="0" step="any" style="width:70px" data-l="capacity" data-f="value" id="capValue">
       <select data-l="capacity" data-f="unit" id="capUnit"></select>
     </div>
     <p class="hint" id="capHint"></p>
+    <div class="totals" id="shipTotals"></div>
   </section>
-  <section>
+  <div class="nav" data-s="ship"><span class="sp"></span><button class="primary" data-go="pack">Next: pallet &amp; box sizes →</button></div>
+  <div class="intro" data-s="pack"><h1>Pallet and box sizes</h1><p>Set the pallet, then the box sizes you can get. The optimizer picks how many of each.</p></div>
+  <div class="grp">Pallet &amp; boxes</div>
+  <section data-s="pack">
+    <h2>Pallet</h2>
+    <div class="grid2">
+      <label>Length (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="l"></label>
+      <label>Width (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="w"></label>
+      <label>Max load height (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="maxH"></label>
+      <label>Pallet deck (cm)<input type="number" min="0" step="any" data-l="pallet" data-f="deck"></label>
+    </div>
+    <p class="hint">Max load height is measured from the top of the pallet deck.</p>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" data-l="root" data-f="stable" id="stableChk"> <b>Stable stacking</b>: upper layers never overhang the layer below</label>
+    </div>
+    <div class="row" style="margin-top:5px;color:var(--muted)">
+      <label class="row">Tolerance (cm) <input type="number" min="0" step="any" data-l="root" data-f="overhang" id="overhangIn"></label>
+    </div>
+    <p class="hint">Every part of an item must rest on the layer below. The tolerance allows that much overhang and bridges gaps up to twice as wide.</p>
+  </section>
+  <section data-s="pack">
     <h2>Box sizes</h2>
     <table class="ed" id="boxesTbl"></table>
     <button class="add" data-add="boxes">+ Box size</button>
     <p class="hint">Untick a box size to exclude it. Min / max limit how many of that size the optimizer may use. ↑ keeps the box upright (H stays vertical).</p>
   </section>
-  <section>
-    <h2>Objects to ship</h2>
-    <table class="ed" id="objectsTbl"></table>
-    <button class="add" data-add="objects">+ Object</button>
-  </section>
-  <section>
+  <div class="nav" data-s="pack"><button data-go="ship">← Back</button><span class="sp"></span><button class="primary" data-go="plan">Show the plan →</button></div>
+  <div class="grp">Optimizer</div>
+  <section data-s="tune">
     <h2>Optimization priorities</h2>
     <div class="row" style="margin-bottom:7px">
       <select id="objMode" data-l="objmode" data-f="mode">
         <option value="lex">Strict priority (top wins)</option>
         <option value="weighted">Weighted mix</option>
       </select>
+      <label class="muted">Search time (s) <input type="number" min="0.2" max="30" step="0.5" data-l="root" data-f="searchS"></label>
     </div>
     <ol class="obj" id="objList"></ol>
     <p class="hint" id="objHint"></p>
   </section>
-  <section>
+  <section data-s="tune">
     <h2>Constraints</h2>
     <div id="pinsList"></div>
     <button class="add" id="addPin">+ Constraint</button>
     <p class="hint">Force an object or box onto a layer, optionally at an exact spot. x and y are in cm from the front-left corner; leave them empty to let the optimizer pick. A pinned item keeps its L along the pallet length (tick ⟳ to turn it 90°).</p>
   </section>
-  <section>
+  <section data-s="tune">
     <button id="btnReset">Reset to defaults</button>
   </section>
 </aside>
@@ -176,13 +224,14 @@ canvas{display:block}
         <h2>3D view</h2>
         <div class="ctl noprint">
           <label>Explode <input type="range" id="explode" min="0" max="40" step="1" value="0"></label>
-          <label><input type="checkbox" id="showLabels" checked> Labels</label>
+          <label>Opacity <input type="range" id="opacity" min="0.15" max="1" step="0.05" value="0.7"></label>
+          <label>Labels <select id="labelMode"><option value="all">All</option><option value="objects">Objects only</option><option value="none">None</option></select></label>
           <label><input type="checkbox" id="showPad" checked> Padding</label>
           <button id="resetView">Reset view</button>
         </div>
       </div>
       <canvas id="view3d"></canvas>
-      <p class="hint noprint">Drag to rotate · scroll to zoom · double-click to reset · click a layer plan to highlight it.</p>
+      <p class="hint noprint">Labels always sit on top and point to their item · drag to rotate · scroll to zoom · double-click to reset · click a layer plan to highlight it.</p>
     </div>
     <div class="card">
       <div class="card-h"><h2>Side view (from the front, true scale)</h2></div>
@@ -242,6 +291,8 @@ canvas{display:block}
         ]
       },
       pins: [{ id: 'p1', item: 'o:bike', layer: 'top', x: null, y: null, rot: false }],
+      stable: true,
+      overhang: 5,
       searchMs: 2000
     };
   }
@@ -279,6 +330,8 @@ canvas{display:block}
       boxes, objects,
       objectives: { mode: c.objectives && c.objectives.mode === 'weighted' ? 'weighted' : 'lex', order },
       pins,
+      stable: c.stable !== false,
+      overhang: num(c.overhang, d.overhang, 0),
       searchMs: num(c.searchMs, d.searchMs, 100)
     };
   }
@@ -302,7 +355,7 @@ canvas{display:block}
   const contains = (b, a) => a.x >= b.x - EPS && a.y >= b.y - EPS && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS;
 
   class MaxRects {
-    constructor(W, H) { this.free = [{ x: 0, y: 0, w: W, h: H }]; }
+    constructor(W, H, free) { this.free = free ? free.map(f => ({ ...f })) : [{ x: 0, y: 0, w: W, h: H }]; }
     find(w, h) {
       let best = null;
       for (const f of this.free) {
@@ -328,6 +381,25 @@ canvas{display:block}
       }
       this.free = out.filter((a, i) => !out.some((b, j) => j !== i && contains(b, a) && (!contains(a, b) || j < i)));
     }
+  }
+
+  function supportFree(L, W, rects, grow) {
+    const g = grow || 0, r6 = v => Math.round(v * 1e6) / 1e6;
+    rects = rects.map(r => { const x = Math.max(0, r.x - g), y = Math.max(0, r.y - g); return { x, y, w: Math.min(L, r.x + r.w + g) - x, h: Math.min(W, r.y + r.h + g) - y }; });
+    const edges = (a, b, max) => [...new Set([0, max, ...rects.flatMap(r => [r6(r[a]), r6(r[a] + r[b])])])].sort((p, q) => p - q);
+    const xs = edges('x', 'w', L), ys = edges('y', 'h', W);
+    const mr = new MaxRects(L, W);
+    for (let j = 0; j < ys.length - 1; j++) {
+      let run = null;
+      for (let i = 0; i < xs.length - 1; i++) {
+        const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+        const covered = rects.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h);
+        if (!covered) { if (run) run.w = xs[i + 1] - run.x; else run = { x: xs[i], y: ys[j], w: xs[i + 1] - xs[i], h: ys[j + 1] - ys[j] }; }
+        else if (run) { mr.place(run); run = null; }
+      }
+      if (run) mr.place(run);
+    }
+    return mr.free;
   }
 
   function requirement(cfg) {
@@ -372,8 +444,8 @@ canvas{display:block}
     return { groups, pins, issues };
   }
 
-  function fillLayer(L, W, H, order, rem, layerPins) {
-    const mr = new MaxRects(L, W), items = [], used = new Map(), pinFail = [], pinOk = [];
+  function fillLayer(L, W, H, order, rem, layerPins, free) {
+    const mr = new MaxRects(L, W, free), items = [], used = new Map(), pinFail = [], pinOk = [];
     let useful = 0, pad = 0;
     const add = (g, r, o, s, pinned) => {
       items.push({ key: g.key, kind: g.kind, id: g.id, name: g.name, color: g.color, x: r.x, y: r.y, l: r.w, w: r.h, h: o.h, stack: s, pad: H - s * o.h, pinned });
@@ -387,7 +459,7 @@ canvas{display:block}
       if (p.x !== null || p.y !== null) {
         r = { x: p.x === null ? 0 : p.x, y: p.y === null ? 0 : p.y, w: d.l, h: d.w };
         if (r.x < -EPS || r.y < -EPS || r.x + r.w > L + EPS || r.y + r.h > W + EPS) { pinFail.push({ p, reason: 'that position is off the pallet' }); continue; }
-        if (!mr.fits(r)) { pinFail.push({ p, reason: 'overlaps another pinned item' }); continue; }
+        if (!mr.fits(r)) { pinFail.push({ p, reason: free ? 'it overlaps another pinned item or overhangs the layer below' : 'overlaps another pinned item' }); continue; }
       } else {
         r = mr.find(d.l, d.w);
         if (!r) { pinFail.push({ p, reason: 'no room left on that layer' }); continue; }
@@ -437,6 +509,8 @@ canvas{display:block}
     const remaining = () => { let s = 0; for (const v of rem.values()) s += v; return s; };
 
     const build = (layerPins, room) => {
+      const below = layers.length ? layers[layers.length - 1].items : null;
+      const free = cfg.stable && below ? supportFree(L, W, below.map(it => ({ x: it.x, y: it.y, w: it.l, h: it.w })), +cfg.overhang || 0) : undefined;
       const minH = layerPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
       const hs = new Set();
       if (minH > 0) hs.add(minH);
@@ -447,10 +521,11 @@ canvas{display:block}
       let best = null;
       for (const H of hs) {
         if (H < minH - EPS || H > room + EPS) continue;
-        const res = fillLayer(L, W, H, order, rem, layerPins);
+        const res = fillLayer(L, W, H, order, rem, layerPins, free);
         if (!res.items.length) continue;
         const dens = res.useful / (L * W * H);
-        const score = (strategy === 'bulk' ? res.useful * dens : dens) - res.pinFail.length * 1e12;
+        const cov = strategy === 'cover' ? res.items.reduce((s, it) => s + it.l * it.w, 0) / (L * W) : 1;
+        const score = (strategy === 'bulk' ? res.useful * dens : dens) * cov * cov - res.pinFail.length * 1e12;
         if (!best || score > best.score * (1 + 1e-12) + 1e-12 || (Math.abs(score - best.score) <= 1e-12 && res.useful > best.res.useful)) best = { H, res, score };
       }
       return best;
@@ -589,7 +664,7 @@ canvas{display:block}
       const c = clamp(raw), k = keyOf(c);
       if (cache.has(k)) return cache.get(k);
       let best = null;
-      for (const s of STRATEGIES) {
+      for (const s of cfg.stable ? [...STRATEGIES, 'cover'] : STRATEGIES) {
         const plan = packLoad(cfg, c, s);
         const r = { counts: c, key: k, plan, m: metrics(cfg, plan, req) };
         if (!best || cmp(r, best) < 0) best = r;
@@ -662,7 +737,7 @@ canvas{display:block}
     return { best: alternatives[0], alternatives, evaluated: results.length, ms: now() - t0, req, ctx };
   }
 
-  G.Solver = { defaults, normalize, requirement, dimsOptions, MaxRects, packLoad, metrics, context, compareMetrics, weightedScore, optimize, PALETTE, OBJECTIVE_IDS };
+  G.Solver = { defaults, normalize, requirement, dimsOptions, MaxRects, supportFree, packLoad, metrics, context, compareMetrics, weightedScore, optimize, PALETTE, OBJECTIVE_IDS };
 })(globalThis);
 </script>
 <script>
@@ -685,10 +760,15 @@ canvas{display:block}
 
   const embedded = readEmbedded();
   const STORE = 'pallet-planner:' + (embedded && embedded.stamp ? embedded.stamp : 'local');
+  const VIEW_STORE = 'pallet-planner:view';
+  const startOnPlan = !!embedded || /^#c=/.test(location.hash);
   let state = loadState();
   let result = null, current = null, run = 0, timer = null, raf = 0;
   const VIEW0 = { yaw: -2.05, pitch: 0.55, zoom: 1 };
-  const view = { ...VIEW0, explode: 0, labels: true, padding: true, hl: -1, scale2d: 3 };
+  const view = { ...VIEW0, explode: 0, labels: 'all', opacity: 0.7, padding: true, hl: -1, scale2d: 3 };
+  const PREFS = ['labels', 'opacity', 'padding', 'scale2d', 'explode', 'yaw', 'pitch', 'zoom'];
+  try { const v = JSON.parse(localStorage.getItem(VIEW_STORE) || '{}'); for (const k of PREFS) if (typeof v[k] === typeof view[k]) view[k] = v[k]; } catch (e) { }
+  function saveView() { try { const v = {}; for (const k of PREFS) v[k] = view[k]; localStorage.setItem(VIEW_STORE, JSON.stringify(v)); } catch (e) { } }
 
   function readEmbedded() {
     try { const t = $('#embedded-config').textContent.trim(); return t ? JSON.parse(t) : null; } catch (e) { return null; }
@@ -733,10 +813,14 @@ canvas{display:block}
     if (key.startsWith('o:')) return state.objects.find(o => o.id === key.slice(2)) || null;
     return null;
   }
+  function colorOf(it) { return (itemByKey(it.key) || it).color; }
 
   function renderForms() {
     $$('[data-l=pallet]').forEach(i => { i.value = state.pallet[i.dataset.f]; });
     $('[data-f=searchS]').value = state.searchMs / 1000;
+    $('#stableChk').checked = state.stable;
+    $('#overhangIn').value = state.overhang;
+    $('#overhangIn').disabled = !state.stable;
     $('#capValue').value = state.capacity.value;
     renderBoxes(); renderObjects(); renderCapUnit(); renderObjectives(); renderPins();
   }
@@ -744,7 +828,7 @@ canvas{display:block}
     return ['l', 'w', 'h'].map(f => `<td><input type="number" min="0.1" step="any" data-l="${list}" data-i="${i}" data-f="${f}" value="${x[f]}"></td>`).join('');
   }
   function renderBoxes() {
-    $('#boxesTbl').innerHTML = `<tr><th></th><th></th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Min</th><th>Max</th><th></th></tr>` +
+    $('#boxesTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Min</th><th>Max</th><th></th></tr>` +
       state.boxes.map((b, i) => `<tr class="${b.on ? '' : 'off'}">
         <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="on" ${b.on ? 'checked' : ''} title="Use this box size"></td>
         <td><input type="color" data-l="boxes" data-i="${i}" data-f="color" value="${b.color}"></td>
@@ -756,7 +840,7 @@ canvas{display:block}
         <td><button class="x" data-del="boxes" data-i="${i}" title="Delete">×</button></td></tr>`).join('');
   }
   function renderObjects() {
-    $('#objectsTbl').innerHTML = `<tr><th></th><th></th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Qty</th><th></th></tr>` +
+    $('#objectsTbl').innerHTML = `<tr><th></th><th>Color</th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Qty</th><th></th></tr>` +
       state.objects.map((o, i) => `<tr class="${o.on ? '' : 'off'}">
         <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="on" ${o.on ? 'checked' : ''} title="Ship this object"></td>
         <td><input type="color" data-l="objects" data-i="${i}" data-f="color" value="${o.color}"></td>
@@ -779,9 +863,13 @@ canvas{display:block}
   }
   function updateCapHint() {
     const r = S.requirement(state);
-    $('#capHint').textContent = state.capacity.unit === 'count'
+    $('#capHint').textContent = (state.capacity.unit === 'count'
       ? `At least ${r.count} boxes in total, any mix of sizes.`
-      : `At least ${fmt(r.liters, 1)} L of box volume, any mix of sizes. Extra boxes are added only when they help a higher priority.`;
+      : `At least ${fmt(r.liters, 1)} L of box volume, any mix of sizes. Extra boxes are added only when they help a higher priority.`) + ' Objects do not count toward this.';
+    const objs = state.objects.filter(o => o.on && o.qty > 0);
+    const n = objs.reduce((t, o) => t + o.qty, 0), volL = objs.reduce((t, o) => t + o.qty * o.l * o.w * o.h / 1000, 0);
+    $('#shipTotals').innerHTML = `<b>You ship:</b> ${n} object${n === 1 ? '' : 's'} (${fmt(volL, 1)} L)` +
+      ` <b>plus</b> ${state.capacity.unit === 'count' ? `${r.count} empty boxes` : `${fmt(r.liters, 1)} L of empty boxes`}.`;
   }
   function renderObjectives() {
     const o = state.objectives;
@@ -846,16 +934,19 @@ canvas{display:block}
   }
   function changed() { save(); updateCapHint(); schedule(); }
 
-  const aside = $('aside');
-  aside.addEventListener('input', e => {
+  function recolor(t) {
+    $$(`input[type=color][data-l="${t.dataset.l}"][data-i="${t.dataset.i}"]`).forEach(x => { if (x !== t) x.value = t.value; });
+    if (current && view.step === 'plan') { draw3D(); renderLayers(); drawSide(); }
+  }
+  document.addEventListener('input', e => {
     const t = e.target;
     if (!t.dataset.l || t.type === 'checkbox' || t.tagName === 'SELECT') return;
     if (!applyField(t)) return;
     if (t.type === 'range' && t.nextElementSibling) t.nextElementSibling.textContent = t.value;
-    if (t.dataset.f === 'color') { save(); if (current) renderResults(); return; }
+    if (t.dataset.f === 'color') { save(); recolor(t); return; }
     changed();
   });
-  aside.addEventListener('change', e => {
+  document.addEventListener('change', e => {
     const t = e.target;
     if (!t.dataset.l) return;
     if (t.type === 'checkbox' || t.tagName === 'SELECT') {
@@ -867,6 +958,7 @@ canvas{display:block}
         renderPins();
       }
       if (t.dataset.l === 'capacity') updateCapHint();
+      if (t.dataset.f === 'stable') $('#overhangIn').disabled = !t.checked;
       changed();
     } else if (t.dataset.f === 'name') {
       renderPins(); renderCapUnit();
@@ -874,10 +966,12 @@ canvas{display:block}
       renderForms();
     }
   });
-  aside.addEventListener('click', e => {
+  document.addEventListener('click', e => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.add === 'boxes') {
+    if (t.dataset.go) {
+      go(t.dataset.go);
+    } else if (t.dataset.add === 'boxes') {
       state.boxes.push({ id: uid(), name: `Box ${state.boxes.length + 1}`, l: 40, w: 30, h: 30, on: true, orient: 'any', min: null, max: null, color: nextColor() });
       renderBoxes(); renderCapUnit(); renderPins(); changed();
     } else if (t.dataset.add === 'objects') {
@@ -912,6 +1006,13 @@ canvas{display:block}
     }
   });
 
+  function go(step) {
+    view.step = step;
+    document.body.dataset.step = step;
+    $$('.steps [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === step));
+    window.scrollTo(0, 0);
+    if (step === 'plan') renderResults();
+  }
   function setStatus(s) { $('#status').textContent = s; }
   function schedule() {
     clearTimeout(timer);
@@ -934,7 +1035,7 @@ canvas{display:block}
     setStatus(`Best of ${res.evaluated} box mixes · ${fmt(res.ms / 1000, 1)} s`);
   }
 
-  function renderResults() { renderSummary(); draw3D(); renderLayers(); drawSide(); renderAlts(); }
+  function renderResults() { if (view.step !== 'plan') return; renderSummary(); draw3D(); renderLayers(); drawSide(); renderAlts(); }
 
   function mixText(plan) {
     const parts = state.boxes.map(b => [b, plan.placed['b:' + b.id] || 0]).filter(x => x[1]);
@@ -944,10 +1045,12 @@ canvas{display:block}
     const el = $('#summary');
     if (!current) { el.innerHTML = '<p class="muted">Optimizing…</p>'; return; }
     const { plan, m } = current, req = result.req, P = state.pallet;
-    const rows = state.boxes.map(b => ({ b, n: plan.placed['b:' + b.id] || 0 })).filter(x => x.n);
-    const objRows = state.objects.filter(o => o.on && o.qty > 0).map(o => ({ o, n: plan.placed['o:' + o.id] || 0 }));
+    const rows = state.boxes.map((b, i) => ({ b, i, n: plan.placed['b:' + b.id] || 0 })).filter(x => x.n);
+    const objRows = state.objects.map((o, i) => ({ o, i, n: plan.placed['o:' + o.id] || 0 })).filter(x => x.o.on && x.o.qty > 0);
+    const pick = (l, i, c) => `<input type="color" data-l="${l}" data-i="${i}" data-f="color" value="${c}" title="Change color">`;
     const warnings = [];
     for (const u of plan.unplaced) if (u.kind === 'object') warnings.push(`${u.count} × ${u.name} did not fit on the pallet.`);
+    if (state.stable && plan.unplaced.some(u => u.kind === 'object')) warnings.push(`Stable stacking is on. If items do not fit, raise the overhang tolerance, allow more box sizes or give the optimizer more search time.`);
     for (const p of plan.pinIssues) { const it = itemByKey(p.pin.item); warnings.push(`Constraint for ${it ? it.name : 'a deleted item'} not met: ${p.reason}.`); }
     if (m.deficit > 1e-9) warnings.push(`Box capacity is ${fmt(m.capL, 1)} L, below what you need (${req.label}${req.liters ? ` = ${fmt(req.liters, 1)} L` : ''}). Allow more box sizes, raise max counts, or raise the max height.`);
     el.innerHTML = `
@@ -961,10 +1064,10 @@ canvas{display:block}
       </div>
       <table class="list">
         <tr><th>Box</th><th>Size (cm)</th><th class="n">Qty</th><th class="n">Volume</th></tr>
-        ${rows.map(r => `<tr><td><span class="sw" style="background:${r.b.color}"></span>${esc(r.b.name)}</td><td>${fmt(r.b.l, 1)} × ${fmt(r.b.w, 1)} × ${fmt(r.b.h, 1)}</td><td class="n"><b>${r.n}</b></td><td class="n">${fmt(r.n * r.b.l * r.b.w * r.b.h / 1000, 1)} L</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No boxes needed.</td></tr>'}
-        ${objRows.map(r => `<tr class="muted"><td><span class="sw" style="background:${r.o.color}"></span>${esc(r.o.name)}</td><td>${fmt(r.o.l, 1)} × ${fmt(r.o.w, 1)} × ${fmt(r.o.h, 1)}</td><td class="n">${r.n}/${r.o.qty}</td><td class="n">object</td></tr>`).join('')}
+        ${rows.map(r => `<tr><td>${pick('boxes', r.i, r.b.color)}${esc(r.b.name)}</td><td>${fmt(r.b.l, 1)} × ${fmt(r.b.w, 1)} × ${fmt(r.b.h, 1)}</td><td class="n"><b>${r.n}</b></td><td class="n">${fmt(r.n * r.b.l * r.b.w * r.b.h / 1000, 1)} L</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No boxes needed.</td></tr>'}
+        ${objRows.map(r => `<tr class="muted"><td>${pick('objects', r.i, r.o.color)}${esc(r.o.name)}</td><td>${fmt(r.o.l, 1)} × ${fmt(r.o.w, 1)} × ${fmt(r.o.h, 1)}</td><td class="n">${r.n}/${r.o.qty}</td><td class="n">object</td></tr>`).join('')}
       </table>
-      ${warnings.length ? `<ul class="warn">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="okmsg">✓ Every object fits, all constraints hold and the capacity target is met.</p>'}
+      ${warnings.length ? `<ul class="warn">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : `<p class="okmsg">✓ Every object fits, all constraints hold and the capacity target is met.${state.stable ? ' No layer overhangs the one below.' : ''}</p>`}
       <p class="hint">Ranked by ${state.objectives.order.filter(o => o.on).map((o, i) => `${i + 1}. ${OBJECTIVES[o.id].label.toLowerCase()}`).join(', ') || 'nothing (all objectives off)'}${state.objectives.mode === 'weighted' ? ' (weighted)' : ''}.</p>`;
   }
 
@@ -1005,7 +1108,7 @@ canvas{display:block}
       for (const it of layer.items) {
         for (let s = 0; s < it.stack; s++) {
           const z0 = layer.z + ez + s * it.h;
-          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.h], color: it.color, kind: it.kind, layer: li, label: s === it.stack - 1 ? it.name + (it.stack > 1 ? ` ×${it.stack}` : '') : null, it });
+          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.h], color: colorOf(it), kind: it.kind, layer: li, it });
         }
         if (view.padding && it.pad > 0.05) {
           const z0 = layer.z + ez + it.stack * it.h;
@@ -1077,41 +1180,99 @@ canvas{display:block}
     g.font = `600 12px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const f = T([L / 2, -10, -D]); g.fillText('FRONT', f[0], f[1]);
     const o = T([0, 0, -D]); g.font = `11px ${FONT}`; g.fillText('0,0', o[0] - 14, o[1] + 6);
+    drawLabels(g, plan, T, W, H);
+  }
+  function faceList(c, d, back) {
+    const [x0, y0, z0, x1, y1, z1] = c, out = [];
+    const xf = (d[0] > 0) !== back ? x1 : x0, yf = (d[1] > 0) !== back ? y1 : y0;
+    if (Math.abs(d[0]) > 1e-6) out.push({ p: [[xf, y0, z0], [xf, y1, z0], [xf, y1, z1], [xf, y0, z1]], f: 0.76 });
+    if (Math.abs(d[1]) > 1e-6) out.push({ p: [[x0, yf, z0], [x1, yf, z0], [x1, yf, z1], [x0, yf, z1]], f: 0.9 });
+    if (Math.abs(d[2]) > 1e-6) {
+      const zt = (d[2] > 0) !== back;
+      out.push(zt ? { p: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], f: 1.12 } : { p: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], f: 0.6 });
+    }
+    return out;
+  }
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function drawLabels(g, plan, T, W, H) {
+    if (view.labels === 'none') return;
+    const list = [];
+    plan.layers.forEach((layer, li) => {
+      for (const it of layer.items) {
+        if (view.labels === 'objects' && it.kind !== 'object') continue;
+        const a = T([it.x + it.l / 2, it.y + it.w / 2, layer.z + li * view.explode + it.stack * it.h / 2]);
+        list.push({ it, a, text: it.name + (it.stack > 1 ? ` ×${it.stack}` : ''), dim: view.hl >= 0 && li !== view.hl, vol: it.l * it.w * it.h * it.stack });
+      }
+    });
+    list.sort((p, q) => (p.dim - q.dim) || (p.it.kind === q.it.kind ? q.vol - p.vol : p.it.kind === 'object' ? -1 : 1));
+    g.font = `600 11px ${FONT}`;
+    const placed = [], h = 18;
+    const ring = [[0, 0]];
+    for (let r = 1; r <= 7; r++) for (const v of [[0, -r], [0, r], [r, 0], [-r, 0], [r, -r], [-r, -r], [r, r], [-r, r]]) ring.push(v);
+    const overlap = (p, q) => Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x) + 3) * Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y) + 3);
+    for (const lb of list) {
+      const w = g.measureText(lb.text).width + 24;
+      let best = null;
+      for (const [dx, dy] of ring) {
+        const x = Math.min(Math.max(2, lb.a[0] - w / 2 + dx * w * 0.6), W - w - 2);
+        const y = Math.min(Math.max(2, lb.a[1] - h / 2 + dy * (h + 4)), H - h - 2);
+        const r = { x, y, w, h };
+        const ov = placed.reduce((t, p) => t + overlap(p, r), 0);
+        if (!best || ov < best.ov) best = { r, ov };
+        if (!ov) break;
+      }
+      placed.push({ ...best.r, lb });
+    }
+    g.lineWidth = 1;
+    for (const p of placed) {
+      const ax = p.lb.a[0], ay = p.lb.a[1];
+      const nx = Math.min(Math.max(ax, p.x), p.x + p.w), ny = Math.min(Math.max(ay, p.y), p.y + p.h);
+      if (Math.hypot(nx - ax, ny - ay) < 3) continue;
+      g.globalAlpha = p.lb.dim ? 0.3 : 1;
+      g.strokeStyle = 'rgba(29,35,48,0.65)';
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(nx, ny); g.stroke();
+      g.fillStyle = '#1d2330'; g.beginPath(); g.arc(ax, ay, 2.6, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#fff'; g.stroke();
+    }
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const p of placed) {
+      const c = colorOf(p.lb.it);
+      g.globalAlpha = p.lb.dim ? 0.35 : 1;
+      rrect(g, p.x, p.y, p.w, p.h, 9);
+      g.fillStyle = 'rgba(255,255,255,0.95)'; g.fill();
+      g.strokeStyle = c; g.lineWidth = p.lb.it.kind === 'object' ? 2 : 1.2; g.stroke();
+      g.fillStyle = c; g.beginPath(); g.arc(p.x + 9, p.y + h / 2, 4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1d2330'; g.fillText(p.lb.text, p.x + 17, p.y + h / 2 + 0.5);
+    }
+    g.globalAlpha = 1;
   }
   function drawBox(g, b, cam, T) {
-    const [x0, y0, z0, x1, y1, z1] = b.c, d = cam.d;
-    const faces = [];
-    const xf = d[0] > 0 ? x1 : x0, yf = d[1] > 0 ? y1 : y0;
-    if (Math.abs(d[0]) > 1e-6) faces.push({ p: [[xf, y0, z0], [xf, y1, z0], [xf, y1, z1], [xf, y0, z1]], f: 0.76 });
-    if (Math.abs(d[1]) > 1e-6) faces.push({ p: [[x0, yf, z0], [x1, yf, z0], [x1, yf, z1], [x0, yf, z1]], f: 0.9 });
-    if (d[2] > 1e-6) faces.push({ p: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], f: 1.12, top: true });
-    else if (d[2] < -1e-6) faces.push({ p: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], f: 0.6 });
-    g.globalAlpha = view.hl >= 0 && b.kind !== 'pallet' && b.layer !== view.hl ? 0.13 : 1;
-    for (const face of faces) {
-      g.beginPath();
-      face.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
-      g.closePath();
+    const solid = b.kind === 'pallet';
+    let a = solid ? 1 : view.opacity;
+    if (view.hl >= 0 && !solid && b.layer !== view.hl) a *= 0.18;
+    const path = face => { g.beginPath(); face.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
+    if (!solid && a < 0.999) {
+      g.globalAlpha = Math.min(1, a * 0.7);
+      g.strokeStyle = b.kind === 'pad' ? 'rgba(90,100,120,0.5)' : shade(b.color, 0.55); g.lineWidth = 0.7;
+      for (const face of faceList(b.c, cam.d, true)) { path(face); g.stroke(); }
+    }
+    for (const face of faceList(b.c, cam.d, false)) {
+      path(face);
       if (b.kind === 'pad') {
+        g.globalAlpha = a;
         g.fillStyle = 'rgba(255,255,255,0.55)'; g.fill();
         g.setLineDash([3, 3]); g.strokeStyle = 'rgba(90,100,120,0.7)'; g.lineWidth = 0.8; g.stroke(); g.setLineDash([]);
       } else {
+        g.globalAlpha = a;
         g.fillStyle = shade(b.color, face.f); g.fill();
-        g.strokeStyle = b.kind === 'pallet' ? 'rgba(90,60,20,0.45)' : 'rgba(25,30,40,0.5)'; g.lineWidth = 0.8; g.stroke();
+        g.globalAlpha = Math.min(1, a + 0.35);
+        g.strokeStyle = solid ? 'rgba(90,60,20,0.45)' : 'rgba(25,30,40,0.55)'; g.lineWidth = 0.9; g.stroke();
       }
     }
-    if (view.labels && b.label && d[2] > 1e-6) {
-      const pts = [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map(T);
-      const wpx = Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]));
-      const hpx = Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]));
-      const cpt = T([(x0 + x1) / 2, (y0 + y1) / 2, z1]);
-      g.font = `600 11px ${FONT}`;
-      const tw = g.measureText(b.label).width;
-      if (tw < wpx * 0.85 && hpx > 12) {
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.strokeText(b.label, cpt[0], cpt[1]);
-        g.fillStyle = '#1d2330'; g.fillText(b.label, cpt[0], cpt[1]);
-      }
-    }
+    g.globalAlpha = 1;
   }
   function req3D() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw3D(); }); }
 
@@ -1124,16 +1285,22 @@ canvas{display:block}
     view.pitch = Math.min(1.5707, Math.max(-0.2, view.pitch + (e.clientY - drag.y) * 0.01));
     drag = { x: e.clientX, y: e.clientY }; req3D();
   });
-  cv.addEventListener('pointerup', () => { drag = null; });
-  cv.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.min(6, Math.max(0.3, view.zoom * Math.exp(-e.deltaY * 0.0015))); req3D(); }, { passive: false });
-  cv.addEventListener('dblclick', () => { Object.assign(view, VIEW0); req3D(); });
-  $('#resetView').addEventListener('click', () => { Object.assign(view, VIEW0); view.explode = 0; $('#explode').value = 0; view.hl = -1; renderLayers(); req3D(); });
-  $('#explode').addEventListener('input', e => { view.explode = +e.target.value; req3D(); });
-  $('#showLabels').addEventListener('change', e => { view.labels = e.target.checked; req3D(); });
-  $('#showPad').addEventListener('change', e => { view.padding = e.target.checked; req3D(); });
+  cv.addEventListener('pointerup', () => { drag = null; saveView(); });
+  let wheelT = null;
+  cv.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.min(6, Math.max(0.3, view.zoom * Math.exp(-e.deltaY * 0.0015))); req3D(); clearTimeout(wheelT); wheelT = setTimeout(saveView, 300); }, { passive: false });
+  cv.addEventListener('dblclick', () => { Object.assign(view, VIEW0); req3D(); saveView(); });
+  $('#resetView').addEventListener('click', () => { Object.assign(view, VIEW0); view.explode = 0; $('#explode').value = 0; view.hl = -1; renderLayers(); req3D(); saveView(); });
+  $('#explode').value = view.explode;
+  $('#explode').addEventListener('input', e => { view.explode = +e.target.value; req3D(); saveView(); });
+  $('#opacity').value = view.opacity;
+  $('#opacity').addEventListener('input', e => { view.opacity = +e.target.value; req3D(); saveView(); });
+  $('#labelMode').value = view.labels;
+  $('#labelMode').addEventListener('change', e => { view.labels = e.target.value; req3D(); saveView(); });
+  $('#showPad').checked = view.padding;
+  $('#showPad').addEventListener('change', e => { view.padding = e.target.checked; req3D(); saveView(); });
   $('#scale2d').value = view.scale2d;
   $('#scaleLbl').textContent = `${view.scale2d} px/cm`;
-  $('#scale2d').addEventListener('input', e => { view.scale2d = +e.target.value; $('#scaleLbl').textContent = `${view.scale2d} px/cm`; renderLayers(); });
+  $('#scale2d').addEventListener('input', e => { view.scale2d = +e.target.value; $('#scaleLbl').textContent = `${view.scale2d} px/cm`; renderLayers(); saveView(); });
 
   function fitText(g, lines, w, h) {
     for (let k = lines.length; k >= 1; k--) {
@@ -1160,12 +1327,13 @@ canvas{display:block}
       const rx = X(it.x), ry = Y(it.y + it.w), rw = it.l * scale, rh = it.w * scale;
       const dim = view.hl >= 0 && view.hl !== layer.index;
       g.globalAlpha = dim ? 0.5 : 1;
-      g.fillStyle = it.color; g.fillRect(rx, ry, rw, rh);
-      g.strokeStyle = shade(it.color, 0.55); g.lineWidth = 1.2; g.strokeRect(rx + 0.6, ry + 0.6, rw - 1.2, rh - 1.2);
+      const col = colorOf(it);
+      g.fillStyle = col; g.fillRect(rx, ry, rw, rh);
+      g.strokeStyle = shade(col, 0.55); g.lineWidth = 1.2; g.strokeRect(rx + 0.6, ry + 0.6, rw - 1.2, rh - 1.2);
       if (it.pinned) { g.fillStyle = '#1d2330'; g.beginPath(); g.arc(rx + 7, ry + 7, 3.2, 0, Math.PI * 2); g.fill(); }
       const lines = [it.name + (it.stack > 1 ? ` ×${it.stack}` : ''), `${fmt(it.l, 1)}×${fmt(it.w, 1)} · h${fmt(it.h, 1)}`];
       if (it.pad > 0.05) lines.push(`+${fmt(it.pad, 1)} cm padding`);
-      g.fillStyle = inkFor(it.color); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = inkFor(col); g.textAlign = 'center'; g.textBaseline = 'middle';
       let fit = fitText(g, lines, rw, rh), rot = false;
       if (!fit && rh > rw) { fit = fitText(g, lines, rh, rw); rot = !!fit; }
       if (fit) {
@@ -1229,8 +1397,9 @@ canvas{display:block}
     units.sort((a, b) => b.it.y - a.it.y);
     for (const u of units) {
       g.globalAlpha = view.hl >= 0 && u.layer !== view.hl ? 0.35 : 1;
-      g.fillStyle = u.it.color; g.fillRect(X(u.it.x), Z(u.z + u.it.h), u.it.l * s, u.it.h * s);
-      g.strokeStyle = shade(u.it.color, 0.55); g.lineWidth = 1; g.strokeRect(X(u.it.x) + 0.5, Z(u.z + u.it.h) + 0.5, u.it.l * s - 1, u.it.h * s - 1);
+      const col = colorOf(u.it);
+      g.fillStyle = col; g.fillRect(X(u.it.x), Z(u.z + u.it.h), u.it.l * s, u.it.h * s);
+      g.strokeStyle = shade(col, 0.55); g.lineWidth = 1; g.strokeRect(X(u.it.x) + 0.5, Z(u.z + u.it.h) + 0.5, u.it.l * s - 1, u.it.h * s - 1);
     }
     g.globalAlpha = 1;
     g.font = `11px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left';
@@ -1339,6 +1508,7 @@ canvas{display:block}
   new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW3) { lastW3 = w; draw3D(); drawSide(); } }).observe($('#view3d').parentElement);
 
   renderForms();
+  go(startOnPlan ? 'plan' : 'ship');
   optimize();
 })();
 </script>

@@ -84,16 +84,18 @@ await test('max height is respected and missing room is flagged', async () => {
   checkGeometry(r.best.plan);
 });
 
-await test('"fewest sizes" first yields a single box size', async () => {
+await test('"fewest sizes" first yields a single box size (stable stacking off)', async () => {
   const cfg = S.defaults();
+  cfg.stable = false;
   cfg.objectives.order = ['types', 'boxes', 'waste', 'padding'].map(id => ({ id, on: true, w: 1 }));
   const r = await S.optimize(cfg, { budgetMs: 1000 });
   assert.ok(r.best.m.feasible);
   assert.equal(r.best.m.types, 1);
 });
 
-await test('"fewest boxes" first beats default on box count', async () => {
+await test('"fewest boxes" first beats default on box count (stable stacking off)', async () => {
   const cfg = S.defaults();
+  cfg.stable = false;
   cfg.objectives.order = ['boxes', 'waste', 'types', 'padding'].map(id => ({ id, on: true, w: 1 }));
   const r = await S.optimize(cfg, { budgetMs: 1000 });
   assert.ok(r.best.m.feasible);
@@ -119,6 +121,68 @@ await test('weighted mode runs and stays feasible', async () => {
   const r = await S.optimize(cfg, { budgetMs: 800 });
   assert.ok(r.best.m.feasible);
   checkGeometry(r.best.plan);
+});
+
+await test('box capacity comes on top of the objects', async () => {
+  const run = async on => {
+    const base = S.defaults();
+    const cfg = cfgWith({ capacity: { value: 200, unit: 'liters' }, pins: [], objects: base.objects.map(o => ({ ...o, on })) });
+    const r = await S.optimize(cfg, { budgetMs: 600 });
+    let boxL = 0;
+    for (const b of cfg.boxes) boxL += (r.best.plan.placed['b:' + b.id] || 0) * b.l * b.w * b.h / 1000;
+    assert.ok(Math.abs(r.best.m.capL - boxL) < 1e-6, `capL ${r.best.m.capL} vs boxes ${boxL}`);
+    assert.ok(r.best.m.capL >= 200 - 1e-6, `only ${r.best.m.capL} L of boxes`);
+    return r.best.m;
+  };
+  const withObjects = await run(true), without = await run(false);
+  assert.equal(withObjects.objectsUnplaced, 0);
+  assert.ok(without.capL >= 200 - 1e-6);
+});
+
+function checkStable(plan, grow) {
+  for (let k = 1; k < plan.layers.length; k++) {
+    const sup = plan.layers[k - 1].items.map(b => ({ x0: b.x - grow, y0: b.y - grow, x1: b.x + b.l + grow, y1: b.y + b.w + grow }));
+    for (const it of plan.layers[k].items) {
+      for (let x = it.x + 0.5; x < it.x + it.l; x += 1) for (let y = it.y + 0.5; y < it.y + it.w; y += 1) {
+        assert.ok(sup.some(r => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1), `${it.name} on layer ${k + 1} overhangs at (${x}, ${y})`);
+      }
+    }
+  }
+}
+
+await test('supportFree: free space equals the union of supports', async () => {
+  const free = S.supportFree(120, 80, [{ x: 0, y: 0, w: 60, h: 80 }, { x: 60, y: 0, w: 60, h: 40 }]);
+  const mr = new S.MaxRects(120, 80, free);
+  assert.ok(mr.find(120, 40), '120x40 strip should fit');
+  assert.ok(mr.find(60, 80), '60x80 should fit');
+  assert.equal(mr.find(120, 41), null);
+  assert.equal(mr.find(61, 80), null);
+});
+
+await test('stable stacking (default on): no item overhangs the layer below', async () => {
+  const cfg = S.defaults();
+  assert.equal(cfg.stable, true);
+  const r = await S.optimize(cfg, { budgetMs: 1500 });
+  checkGeometry(r.best.plan);
+  checkStable(r.best.plan, cfg.overhang);
+  console.log(`  stable defaults → feasible=${r.best.m.feasible}, boxes=${r.best.m.boxes}, fill=${((1 - r.best.m.waste) * 100).toFixed(1)}%, layers=${r.best.plan.layers.length}`);
+  assert.ok(r.best.m.feasible, JSON.stringify(r.best.m));
+});
+
+await test('zero overhang: every item sits fully on the layer below', async () => {
+  const cfg = cfgWith({ overhang: 0, pins: [] });
+  const r = await S.optimize(cfg, { budgetMs: 800 });
+  checkGeometry(r.best.plan);
+  checkStable(r.best.plan, 0);
+  assert.ok(r.best.m.feasible, JSON.stringify(r.best.m));
+});
+
+await test('stable stacking can be switched off', async () => {
+  const cfg = cfgWith({ stable: false });
+  assert.equal(cfg.stable, false);
+  const r = await S.optimize(cfg, { budgetMs: 800 });
+  checkGeometry(r.best.plan);
+  assert.ok(r.best.m.feasible);
 });
 
 for (const r of results) console.log(r.join('  '));
