@@ -57,3 +57,12 @@ the best plan by your priorities.
 ```
 node test.mjs
 ```
+
+## Publish on GitHub Pages
+
+1. Push this repo to GitHub on the `main` branch.
+2. In the repo, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Each push to `main` runs the tests, then publishes `index.html`. You can also
+   run the workflow by hand from the **Actions** tab.
+
+The site lives at `https://<user>.github.io/<repo>/`.
