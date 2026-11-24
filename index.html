@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pallet Planner</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--ink:#1d2330;--muted:#6b7385;--line:#e2e5eb;--accent:#3b5bdb;--warn:#c92a2a;--ok:#2b8a3e;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 var(--font);color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;white-space:nowrap}
+#status{color:var(--muted);font-size:12px}
+header .sp{flex:1}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 9px;cursor:pointer;color:var(--ink)}
+button:hover:not(:disabled){border-color:#aab2c0}
+button:disabled{opacity:.35;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.x{border:none;color:var(--muted);padding:2px 5px;font-size:15px;line-height:1}
+button.x:hover{color:var(--warn)}
+.wrap{display:grid;grid-template-columns:470px minmax(0,1fr);min-height:calc(100vh - 46px)}
+aside{border-right:1px solid var(--line);background:var(--panel);padding:12px 14px 30px;overflow:auto;height:calc(100vh - 46px);position:sticky;top:46px}
+main{padding:14px 18px;min-width:0}
+section{margin-bottom:18px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 7px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.grid2 label{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--muted)}
+input,select{font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 4px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid #c5d0fa;border-color:var(--accent)}
+input[type=number]{width:50px}
+.grid2 input[type=number]{width:70px}
+input[type=color]{width:20px;height:20px;padding:0;border:none;background:none;cursor:pointer;vertical-align:middle}
+input[type=checkbox]{margin:0;vertical-align:middle}
+table.ed{width:100%;border-collapse:collapse}
+table.ed th{font-weight:500;color:var(--muted);font-size:10.5px;text-align:left;padding:0 2px 3px}
+table.ed td{padding:2px}
+table.ed input.nm{width:100%;min-width:60px}
+table.ed input[type=number]{width:44px}
+table.ed tr.off td:not(:first-child){opacity:.4}
+.hint{color:var(--muted);font-size:11.5px;margin:5px 0 0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.add{margin-top:6px}
+ol.obj{list-style:none;margin:0;padding:0}
+ol.obj li{display:flex;gap:7px;align-items:flex-start;padding:6px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;background:#fbfbfd}
+ol.obj li.off{opacity:.45}
+ol.obj .rank{font-weight:700;color:var(--accent);width:14px;text-align:center}
+ol.obj .ol{flex:1;display:flex;flex-direction:column}
+ol.obj small{color:var(--muted)}
+ol.obj .mv{display:flex;gap:2px}
+ol.obj .mv button{padding:1px 6px}
+.wt{display:flex;align-items:center;gap:6px;color:var(--muted);margin-top:3px}
+.wt input{flex:1}
+.pin{display:flex;gap:4px;align-items:center;margin-bottom:5px;flex-wrap:wrap}
+.pin select{max-width:130px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.card-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.card-h h2{margin:0}
+.card-h .ctl{display:flex;gap:12px;align-items:center;color:var(--muted);flex-wrap:wrap}
+.card-h .ctl label{display:flex;gap:5px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:#f7f8fb;border-radius:8px;padding:8px 10px}
+.kpi .v{font-size:20px;font-weight:650}
+.kpi .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.kpi .s{color:var(--muted);font-size:11.5px}
+table.list{border-collapse:collapse;width:100%;max-width:640px}
+table.list th,table.list td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+table.list th{color:var(--muted);font-weight:500;font-size:11px}
+table.list td.n,table.list th.n{text-align:right;white-space:nowrap}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.2)}
+.warn{color:var(--warn);margin:8px 0 0;padding-left:18px}
+.okmsg{color:var(--ok);margin-top:8px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+#view3d{width:100%;height:470px;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
+#view3d:active{cursor:grabbing}
+.layers{display:flex;flex-wrap:wrap;gap:14px}
+.layer{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:#fff}
+.layer.hl{border-color:var(--accent);box-shadow:0 0 0 2px #c5d0fa}
+.layer .lh{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
+.layer .lh span{color:var(--muted);font-size:11.5px}
+.legend{font-size:11px;color:var(--muted);margin-top:4px;max-width:520px}
+canvas{display:block}
+#alts table{width:100%}
+#alts tr{cursor:pointer}
+#alts tr.sel td{background:#eef2ff}
+#alts tr:hover td{background:#f5f7ff}
+.muted{color:var(--muted)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2330;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.show{opacity:.95}
+@media (max-width:1000px){.wrap{grid-template-columns:1fr}aside{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}.split{grid-template-columns:1fr}}
+@media print{
+  header .actions,aside,.noprint{display:none!important}
+  header{position:static}
+  .wrap{display:block}
+  main{padding:0}
+  .card{break-inside:avoid;border:none;padding:6px 0}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Pallet Planner</h1>
+  <span id="status"></span>
+  <span class="sp"></span>
+  <div class="actions">
+    <button class="primary" id="btnRun" title="Run the optimizer again">↻ Optimize</button>
+    <button id="btnShare" title="Copy a link that contains this whole setup">🔗 Share link</button>
+    <button id="btnHtml" title="Download a standalone HTML file that opens with this setup">⬇ HTML</button>
+    <button id="btnPng" title="Download the plan as one image">⬇ PNG</button>
+    <button id="btnCsv" title="Download the packing list and placements">⬇ CSV</button>
+    <button id="btnJson" title="Export the setup as JSON">⬇ JSON</button>
+    <button id="btnImport" title="Import a JSON setup">⬆ Import</button>
+    <button id="btnPrint" title="Print or save as PDF">🖨 Print</button>
+  </div>
+</header>
+<div class="wrap">
+<aside>
+  <section>
+    <h2>Pallet</h2>
+    <div class="grid2">
+      <label>Length (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="l"></label>
+      <label>Width (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="w"></label>
+      <label>Max load height (cm)<input type="number" min="1" step="any" data-l="pallet" data-f="maxH"></label>
+      <label>Pallet deck (cm)<input type="number" min="0" step="any" data-l="pallet" data-f="deck"></label>
+      <label>Search time (s)<input type="number" min="0.2" max="30" step="0.5" data-l="root" data-f="searchS"></label>
+    </div>
+    <p class="hint">Max load height is measured from the top of the pallet deck.</p>
+  </section>
+  <section>
+    <h2>Box capacity you need</h2>
+    <div class="row">
+      <input type="number" min="0" step="any" style="width:70px" data-l="capacity" data-f="value" id="capValue">
+      <select data-l="capacity" data-f="unit" id="capUnit"></select>
+    </div>
+    <p class="hint" id="capHint"></p>
+  </section>
+  <section>
+    <h2>Box sizes</h2>
+    <table class="ed" id="boxesTbl"></table>
+    <button class="add" data-add="boxes">+ Box size</button>
+    <p class="hint">Untick a box size to exclude it. Min / max limit how many of that size the optimizer may use. ↑ keeps the box upright (H stays vertical).</p>
+  </section>
+  <section>
+    <h2>Objects to ship</h2>
+    <table class="ed" id="objectsTbl"></table>
+    <button class="add" data-add="objects">+ Object</button>
+  </section>
+  <section>
+    <h2>Optimization priorities</h2>
+    <div class="row" style="margin-bottom:7px">
+      <select id="objMode" data-l="objmode" data-f="mode">
+        <option value="lex">Strict priority (top wins)</option>
+        <option value="weighted">Weighted mix</option>
+      </select>
+    </div>
+    <ol class="obj" id="objList"></ol>
+    <p class="hint" id="objHint"></p>
+  </section>
+  <section>
+    <h2>Constraints</h2>
+    <div id="pinsList"></div>
+    <button class="add" id="addPin">+ Constraint</button>
+    <p class="hint">Force an object or box onto a layer, optionally at an exact spot. x and y are in cm from the front-left corner; leave them empty to let the optimizer pick. A pinned item keeps its L along the pallet length (tick ⟳ to turn it 90°).</p>
+  </section>
+  <section>
+    <button id="btnReset">Reset to defaults</button>
+  </section>
+</aside>
+<main>
+  <div class="card" id="summary"><p class="muted">Optimizing…</p></div>
+  <div class="split">
+    <div class="card">
+      <div class="card-h">
+        <h2>3D view</h2>
+        <div class="ctl noprint">
+          <label>Explode <input type="range" id="explode" min="0" max="40" step="1" value="0"></label>
+          <label><input type="checkbox" id="showLabels" checked> Labels</label>
+          <label><input type="checkbox" id="showPad" checked> Padding</label>
+          <button id="resetView">Reset view</button>
+        </div>
+      </div>
+      <canvas id="view3d"></canvas>
+      <p class="hint noprint">Drag to rotate · scroll to zoom · double-click to reset · click a layer plan to highlight it.</p>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Side view (from the front, true scale)</h2></div>
+      <canvas id="sideView"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h">
+      <h2>Layer plans — top view, true scale</h2>
+      <div class="ctl noprint"><label>Scale <input type="range" id="scale2d" min="1.5" max="8" step="0.25"><span id="scaleLbl"></span></label></div>
+    </div>
+    <div class="layers" id="layers"></div>
+  </div>
+  <div class="card noprint">
+    <div class="card-h"><h2>Alternatives</h2><span class="muted">Best distinct box mixes found. Click one to view it.</span></div>
+    <div id="alts"></div>
+  </div>
+</main>
+</div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+<script type="application/json" id="embedded-config"></script>
+<script id="solver">
+(function (G) {
+  'use strict';
+  const EPS = 1e-6;
+  const PALETTE = ['#f4a259', '#e9c46a', '#8ab17d', '#7fb7be', '#c08497', '#4c6ef5', '#7048e8', '#1098ad', '#e8590c', '#d6336c', '#2f9e44', '#f08c00', '#5c7cfa', '#a9e34b'];
+  const OBJECTIVE_IDS = ['waste', 'boxes', 'types', 'padding'];
+  const STRATEGIES = ['dense', 'bulk'];
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  function defaults() {
+    return {
+      version: 1,
+      pallet: { l: 120, w: 80, maxH: 180, deck: 14.4 },
+      capacity: { value: 6, unit: 'type:std' },
+      boxes: [
+        { id: 'std', name: 'Standard', l: 60, w: 35, h: 35, color: '#f4a259' },
+        { id: 'compact', name: 'Compact', l: 60, w: 30, h: 30, color: '#e9c46a' },
+        { id: 'obiL', name: 'OBI Large', l: 80, w: 60, h: 50, color: '#8ab17d' },
+        { id: 'obiM', name: 'OBI Medium', l: 60, w: 40, h: 40, color: '#7fb7be' },
+        { id: 'small', name: 'Small', l: 23, w: 22, h: 13, color: '#c08497' }
+      ].map(b => ({ on: true, orient: 'any', min: null, max: null, ...b })),
+      objects: [
+        { id: 'screen', name: 'Screen', l: 100, w: 50, h: 21, color: '#4c6ef5' },
+        { id: 'luggage', name: 'Luggage', l: 60, w: 40, h: 25, color: '#7048e8' },
+        { id: 'bike', name: 'Bike', l: 120, w: 80, h: 25, color: '#1098ad' },
+        { id: 'vacuum', name: 'Vacuum cleaner', l: 75, w: 20, h: 15, color: '#e8590c' }
+      ].map(o => ({ on: true, qty: 1, orient: 'any', ...o })),
+      objectives: {
+        mode: 'lex',
+        order: [
+          { id: 'waste', on: true, w: 8 },
+          { id: 'boxes', on: true, w: 4 },
+          { id: 'types', on: true, w: 2 },
+          { id: 'padding', on: true, w: 1 }
+        ]
+      },
+      pins: [{ id: 'p1', item: 'o:bike', layer: 'top', x: null, y: null, rot: false }],
+      searchMs: 2000
+    };
+  }
+
+  function normalize(c) {
+    const d = defaults();
+    if (!c || typeof c !== 'object') return d;
+    const num = (v, def, min) => (v !== null && v !== '' && Number.isFinite(+v) && +v >= min ? +v : def);
+    const optNum = v => (v === null || v === undefined || v === '' || !Number.isFinite(+v) ? null : +v);
+    const color = (v, i) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : PALETTE[i % PALETTE.length]);
+    const uniq = list => { const seen = new Set(); return list.map((x, i) => { let id = x.id; while (seen.has(id)) id = id + '_' + i; seen.add(id); return { ...x, id }; }); };
+    const p = c.pallet || {};
+    const boxes = uniq((Array.isArray(c.boxes) ? c.boxes : d.boxes).map((b, i) => ({
+      id: String(b.id || 'b' + i), name: String(b.name ?? 'Box'), l: num(b.l, 40, 0.1), w: num(b.w, 30, 0.1), h: num(b.h, 30, 0.1),
+      on: b.on !== false, orient: b.orient === 'upright' ? 'upright' : 'any', min: optNum(b.min), max: optNum(b.max), color: color(b.color, i)
+    })));
+    const objects = uniq((Array.isArray(c.objects) ? c.objects : d.objects).map((o, i) => ({
+      id: String(o.id || 'o' + i), name: String(o.name ?? 'Object'), l: num(o.l, 50, 0.1), w: num(o.w, 40, 0.1), h: num(o.h, 30, 0.1),
+      qty: Math.round(num(o.qty, 1, 0)), on: o.on !== false, orient: o.orient === 'upright' ? 'upright' : 'any', color: color(o.color, i + 5)
+    })));
+    const given = c.objectives && Array.isArray(c.objectives.order) ? c.objectives.order : [];
+    const order = [];
+    for (const o of given) if (o && OBJECTIVE_IDS.includes(o.id) && !order.some(x => x.id === o.id)) order.push({ id: o.id, on: o.on !== false, w: num(o.w, 1, 0) });
+    for (const o of d.objectives.order) if (!order.some(x => x.id === o.id)) order.push({ ...o });
+    const pins = (Array.isArray(c.pins) ? c.pins : []).map((q, i) => {
+      let layer = q.layer === 'top' ? 'top' : q.layer === 'bottom' ? 'bottom' : String(Math.max(1, Math.round(+q.layer || 1)));
+      if (layer === '1') layer = 'bottom';
+      return { id: String(q.id || 'p' + i), item: String(q.item || ''), layer, x: optNum(q.x), y: optNum(q.y), rot: !!q.rot };
+    });
+    return {
+      version: 1,
+      stamp: c.stamp,
+      pallet: { l: num(p.l, d.pallet.l, 1), w: num(p.w, d.pallet.w, 1), maxH: num(p.maxH, d.pallet.maxH, 1), deck: num(p.deck, d.pallet.deck, 0) },
+      capacity: { value: num(c.capacity && c.capacity.value, d.capacity.value, 0), unit: c.capacity && typeof c.capacity.unit === 'string' ? c.capacity.unit : d.capacity.unit },
+      boxes, objects,
+      objectives: { mode: c.objectives && c.objectives.mode === 'weighted' ? 'weighted' : 'lex', order },
+      pins,
+      searchMs: num(c.searchMs, d.searchMs, 100)
+    };
+  }
+
+  const validDims = o => [o.l, o.w, o.h].every(v => Number.isFinite(+v) && +v > 0);
+  const volOf = o => o.l * o.w * o.h;
+
+  function dimsOptions(u) {
+    const a = +u.l, b = +u.w, c = +u.h;
+    const raw = u.orient === 'upright'
+      ? [[a, b, c], [b, a, c]]
+      : [[a, b, c], [b, a, c], [a, c, b], [c, a, b], [b, c, a], [c, b, a]];
+    const seen = new Set(), out = [];
+    for (const d of raw) {
+      const k = d.join('x');
+      if (!seen.has(k)) { seen.add(k); out.push({ l: d[0], w: d[1], h: d[2] }); }
+    }
+    return out;
+  }
+
+  const contains = (b, a) => a.x >= b.x - EPS && a.y >= b.y - EPS && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS;
+
+  class MaxRects {
+    constructor(W, H) { this.free = [{ x: 0, y: 0, w: W, h: H }]; }
+    find(w, h) {
+      let best = null;
+      for (const f of this.free) {
+        if (w > f.w + EPS || h > f.h + EPS) continue;
+        const ss = Math.min(f.w - w, f.h - h), ls = Math.max(f.w - w, f.h - h);
+        if (!best || ss < best.ss - EPS ||
+          (Math.abs(ss - best.ss) <= EPS && (ls < best.ls - EPS ||
+            (Math.abs(ls - best.ls) <= EPS && (f.y < best.y - EPS || (Math.abs(f.y - best.y) <= EPS && f.x < best.x)))))) {
+          best = { x: f.x, y: f.y, w, h, ss, ls };
+        }
+      }
+      return best;
+    }
+    fits(r) { return this.free.some(f => contains(f, r)); }
+    place(r) {
+      const out = [];
+      for (const f of this.free) {
+        if (r.x >= f.x + f.w - EPS || r.x + r.w <= f.x + EPS || r.y >= f.y + f.h - EPS || r.y + r.h <= f.y + EPS) { out.push(f); continue; }
+        if (r.x > f.x + EPS) out.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
+        if (r.x + r.w < f.x + f.w - EPS) out.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - r.x - r.w, h: f.h });
+        if (r.y > f.y + EPS) out.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
+        if (r.y + r.h < f.y + f.h - EPS) out.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - r.y - r.h });
+      }
+      this.free = out.filter((a, i) => !out.some((b, j) => j !== i && contains(b, a) && (!contains(a, b) || j < i)));
+    }
+  }
+
+  function requirement(cfg) {
+    const v = Math.max(0, +cfg.capacity.value || 0), unit = cfg.capacity.unit;
+    if (unit === 'count') return { liters: 0, count: Math.ceil(v - 1e-9), label: `${v} box${v === 1 ? '' : 'es'}` };
+    if (unit === 'liters') return { liters: v, count: 0, label: `${v} L` };
+    const b = cfg.boxes.find(x => 'type:' + x.id === unit);
+    if (!b || !validDims(b)) return { liters: 0, count: 0, label: 'nothing' };
+    return { liters: v * volOf(b) / 1000, count: 0, label: `${v} × ${b.name}` };
+  }
+
+  function mkGroup(key, kind, src, n) {
+    const l = +src.l, w = +src.w, h = +src.h;
+    return { key, kind, id: src.id, name: src.name, color: src.color, l, w, h, vol: l * w * h, n, total: n, opts: dimsOptions({ l, w, h, orient: src.orient }) };
+  }
+
+  function prepare(cfg, counts) {
+    const groups = [], byKey = new Map(), issues = [];
+    for (const o of cfg.objects) {
+      if (!o.on || !validDims(o)) continue;
+      const n = Math.max(0, Math.round(+o.qty || 0));
+      if (!n) continue;
+      const g = mkGroup('o:' + o.id, 'object', o, n);
+      groups.push(g); byKey.set(g.key, g);
+    }
+    for (const b of cfg.boxes) {
+      if (!b.on || !validDims(b)) continue;
+      const g = mkGroup('b:' + b.id, 'box', b, Math.max(0, Math.round((counts && counts[b.id]) || 0)));
+      groups.push(g); byKey.set(g.key, g);
+    }
+    const pins = [];
+    for (const p of cfg.pins || []) {
+      const g = byKey.get(p.item);
+      if (!g) { issues.push({ pin: p, reason: 'the item is switched off or missing' }); continue; }
+      if (g.n <= 0) { issues.push({ pin: p, reason: `no ${g.name} left to pin` }); continue; }
+      g.n -= 1;
+      const dims = p.rot ? { l: g.w, w: g.l, h: g.h } : { l: g.l, w: g.w, h: g.h };
+      const layer = p.layer === 'top' ? 'top' : p.layer === 'bottom' ? 1 : Math.max(1, Math.round(+p.layer || 1));
+      const nn = v => (v === null || v === undefined || v === '' || !Number.isFinite(+v) ? null : +v);
+      pins.push({ pin: p, group: g, dims, layer, x: nn(p.x), y: nn(p.y) });
+    }
+    return { groups, pins, issues };
+  }
+
+  function fillLayer(L, W, H, order, rem, layerPins) {
+    const mr = new MaxRects(L, W), items = [], used = new Map(), pinFail = [], pinOk = [];
+    let useful = 0, pad = 0;
+    const add = (g, r, o, s, pinned) => {
+      items.push({ key: g.key, kind: g.kind, id: g.id, name: g.name, color: g.color, x: r.x, y: r.y, l: r.w, w: r.h, h: o.h, stack: s, pad: H - s * o.h, pinned });
+      useful += s * g.vol;
+      pad += (H - s * o.h) * r.w * r.h;
+    };
+    for (const p of layerPins) {
+      const d = p.dims;
+      if (d.h > H + EPS) { pinFail.push({ p, reason: 'taller than the layer' }); continue; }
+      let r;
+      if (p.x !== null || p.y !== null) {
+        r = { x: p.x === null ? 0 : p.x, y: p.y === null ? 0 : p.y, w: d.l, h: d.w };
+        if (r.x < -EPS || r.y < -EPS || r.x + r.w > L + EPS || r.y + r.h > W + EPS) { pinFail.push({ p, reason: 'that position is off the pallet' }); continue; }
+        if (!mr.fits(r)) { pinFail.push({ p, reason: 'overlaps another pinned item' }); continue; }
+      } else {
+        r = mr.find(d.l, d.w);
+        if (!r) { pinFail.push({ p, reason: 'no room left on that layer' }); continue; }
+      }
+      mr.place(r);
+      add(p.group, r, d, 1, true);
+      pinOk.push(p);
+    }
+    for (const g of order) {
+      let n = rem.get(g.key) || 0;
+      if (n <= 0) continue;
+      const opts = g.opts.filter(o => o.h <= H + EPS);
+      if (!opts.length) continue;
+      let took = 0;
+      while (n > 0) {
+        let best = null;
+        for (const o of opts) {
+          const s = Math.min(n, Math.max(1, Math.floor((H + EPS) / o.h)));
+          const padF = (H - s * o.h) / H;
+          const r = mr.find(o.l, o.w);
+          if (!r) continue;
+          if (!best || padF < best.padF - 1e-9 || (Math.abs(padF - best.padF) <= 1e-9 && r.ss < best.r.ss - EPS)) best = { o, s, padF, r };
+        }
+        if (!best) break;
+        mr.place(best.r);
+        add(g, best.r, best.o, best.s, false);
+        n -= best.s; took += best.s;
+      }
+      if (took) used.set(g.key, took);
+    }
+    return { items, useful, pad, used, pinFail, pinOk };
+  }
+
+  function packLoad(cfg, counts, strategy) {
+    const L = +cfg.pallet.l, W = +cfg.pallet.w, maxH = +cfg.pallet.maxH;
+    const prep = prepare(cfg, counts);
+    const { groups, pins } = prep;
+    const pinIssues = prep.issues.slice();
+    const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.vol - a.vol : a.kind === 'object' ? -1 : 1));
+    const rem = new Map(groups.map(g => [g.key, g.n]));
+    const numPins = pins.filter(p => p.layer !== 'top');
+    const topPins = pins.filter(p => p.layer === 'top');
+    const topH = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
+    const layers = [];
+    const placedPins = new Set();
+    let z = 0;
+    const remaining = () => { let s = 0; for (const v of rem.values()) s += v; return s; };
+
+    const build = (layerPins, room) => {
+      const minH = layerPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
+      const hs = new Set();
+      if (minH > 0) hs.add(minH);
+      for (const g of groups) {
+        if ((rem.get(g.key) || 0) <= 0) continue;
+        for (const o of g.opts) { hs.add(o.h); if (o.h < 30) { hs.add(2 * o.h); hs.add(3 * o.h); } }
+      }
+      let best = null;
+      for (const H of hs) {
+        if (H < minH - EPS || H > room + EPS) continue;
+        const res = fillLayer(L, W, H, order, rem, layerPins);
+        if (!res.items.length) continue;
+        const dens = res.useful / (L * W * H);
+        const score = (strategy === 'bulk' ? res.useful * dens : dens) - res.pinFail.length * 1e12;
+        if (!best || score > best.score * (1 + 1e-12) + 1e-12 || (Math.abs(score - best.score) <= 1e-12 && res.useful > best.res.useful)) best = { H, res, score };
+      }
+      return best;
+    };
+
+    const commit = best => {
+      const index = layers.length;
+      for (const it of best.res.items) { it.z = z; it.layer = index; }
+      for (const [k, n] of best.res.used) rem.set(k, rem.get(k) - n);
+      for (const p of best.res.pinOk) placedPins.add(p);
+      for (const f of best.res.pinFail) { pinIssues.push({ pin: f.p.pin, reason: f.reason }); rem.set(f.p.group.key, rem.get(f.p.group.key) + 1); placedPins.add(f.p); }
+      layers.push({ index, z, h: best.H, items: best.res.items, useful: best.res.useful, pad: best.res.pad, fill: best.res.useful / (L * W * best.H) });
+      z += best.H;
+    };
+
+    if (L > 0 && W > 0 && maxH > 0) {
+      for (let guard = 0; guard < 500; guard++) {
+        let layerPins = numPins.filter(p => p.layer === layers.length + 1);
+        if (!layerPins.length && !remaining()) {
+          const future = numPins.filter(p => !placedPins.has(p) && p.layer > layers.length + 1);
+          if (!future.length) break;
+          const next = Math.min(...future.map(p => p.layer));
+          for (const p of future) if (p.layer === next) p.layer = layers.length + 1;
+          layerPins = numPins.filter(p => p.layer === layers.length + 1);
+        }
+        const best = build(layerPins, maxH - z - topH);
+        if (!best) break;
+        commit(best);
+      }
+      if (topPins.length) {
+        const best = build(topPins, maxH - z);
+        if (best) commit(best);
+      }
+    }
+    for (const p of pins) {
+      if (placedPins.has(p)) continue;
+      pinIssues.push({ pin: p.pin, reason: 'not enough height left on the pallet' });
+      rem.set(p.group.key, rem.get(p.group.key) + 1);
+    }
+
+    const placed = {};
+    let usedVol = 0, padVol = 0;
+    for (const l of layers) {
+      usedVol += l.useful; padVol += l.pad;
+      for (const it of l.items) placed[it.key] = (placed[it.key] || 0) + it.stack;
+    }
+    const unplaced = [];
+    for (const g of groups) {
+      const left = g.total - (placed[g.key] || 0);
+      if (left > 0) unplaced.push({ key: g.key, kind: g.kind, name: g.name, count: left });
+    }
+    return { L, W, maxH, strategy, layers, height: z, usedVol, padVol, placed, unplaced, pinIssues };
+  }
+
+  function metrics(cfg, plan, req) {
+    req = req || requirement(cfg);
+    const tot = plan.L * plan.W * plan.height;
+    let boxes = 0, types = 0, capCm3 = 0, objectsUnplaced = 0;
+    for (const b of cfg.boxes) {
+      const n = plan.placed['b:' + b.id] || 0;
+      if (n) { boxes += n; types++; capCm3 += n * volOf(b); }
+    }
+    for (const u of plan.unplaced) if (u.kind === 'object') objectsUnplaced += u.count;
+    const capL = capCm3 / 1000;
+    const deficit = req.liters > 0 ? Math.max(0, req.liters - capL) / req.liters
+      : req.count > 0 ? Math.max(0, req.count - boxes) / req.count : 0;
+    const waste = tot > 0 ? Math.max(0, 1 - plan.usedVol / tot) : 0;
+    const padding = tot > 0 ? plan.padVol / tot : 0;
+    const pinIssues = plan.pinIssues.length;
+    return { waste, padding, boxes, types, capL, deficit, objectsUnplaced, pinIssues, height: plan.height, feasible: !objectsUnplaced && deficit < 1e-9 && !pinIssues };
+  }
+
+  function context(cfg) {
+    const req = requirement(cfg);
+    const types = cfg.boxes.filter(b => b.on && validDims(b));
+    const maxVolL = types.reduce((m, b) => Math.max(m, volOf(b) / 1000), 0);
+    const minBoxes = req.count || (maxVolL ? Math.ceil(req.liters / maxVolL) : 0);
+    return { req, enabledTypes: types.length, boxesRef: Math.max(4, 2 * minBoxes) };
+  }
+
+  const STEP = { waste: 0.01, padding: 0.005, boxes: 1, types: 1 };
+  function objectiveValue(ctx, m, id) {
+    if (id === 'waste') return m.waste;
+    if (id === 'padding') return m.padding;
+    if (id === 'boxes') return m.boxes / ctx.boxesRef;
+    return m.types / Math.max(1, ctx.enabledTypes);
+  }
+  function weightedScore(cfg, ctx, m) {
+    let s = 0;
+    for (const o of cfg.objectives.order) if (o.on) s += (+o.w || 0) * objectiveValue(ctx, m, o.id);
+    return s;
+  }
+  function compareMetrics(cfg, ctx, A, B) {
+    if (A.objectsUnplaced !== B.objectsUnplaced) return A.objectsUnplaced - B.objectsUnplaced;
+    if (A.pinIssues !== B.pinIssues) return A.pinIssues - B.pinIssues;
+    if (Math.abs(A.deficit - B.deficit) > 1e-9) return A.deficit - B.deficit;
+    if (cfg.objectives.mode === 'weighted') {
+      const d = weightedScore(cfg, ctx, A) - weightedScore(cfg, ctx, B);
+      if (Math.abs(d) > 1e-9) return d;
+    } else {
+      for (const o of cfg.objectives.order) {
+        if (!o.on) continue;
+        const d = Math.round(A[o.id] / STEP[o.id]) - Math.round(B[o.id] / STEP[o.id]);
+        if (d) return d;
+      }
+    }
+    return (A.waste - B.waste) || (A.boxes - B.boxes) || (A.padding - B.padding) || (A.height - B.height);
+  }
+
+  function mixSignature(cfg, plan) {
+    return cfg.boxes.map(b => plan.placed['b:' + b.id] || 0).join(',');
+  }
+
+  async function optimize(cfg, opt) {
+    opt = opt || {};
+    const t0 = now(), budget = Math.max(100, opt.budgetMs || cfg.searchMs || 1500);
+    const ctx = context(cfg);
+    const req = ctx.req;
+    const types = cfg.boxes.filter(b => b.on && validDims(b));
+    const palletVol = cfg.pallet.l * cfg.pallet.w * cfg.pallet.maxH;
+    const pinCount = {};
+    for (const p of cfg.pins || []) if (p.item && p.item.startsWith('b:')) pinCount[p.item.slice(2)] = (pinCount[p.item.slice(2)] || 0) + 1;
+    const lo = {}, hi = {};
+    for (const t of types) {
+      lo[t.id] = Math.max(Math.round(+t.min || 0), pinCount[t.id] || 0);
+      const cap = Math.min(150, Math.floor(palletVol / volOf(t)));
+      hi[t.id] = t.max !== null && t.max !== undefined && t.max !== '' ? Math.max(lo[t.id], Math.round(+t.max)) : Math.max(lo[t.id], cap);
+    }
+    const cmp = (a, b) => compareMetrics(cfg, ctx, a.m, b.m);
+    const cache = new Map(), results = [];
+    const keyOf = c => types.map(t => c[t.id] || 0).join(',');
+    const clamp = c => { const o = {}; for (const t of types) o[t.id] = Math.min(hi[t.id], Math.max(lo[t.id], Math.round(c[t.id] || 0))); return o; };
+    const volL = c => types.reduce((s, t) => s + (c[t.id] || 0) * volOf(t) / 1000, 0);
+    const countOf = c => types.reduce((s, t) => s + (c[t.id] || 0), 0);
+    const evaluate = raw => {
+      const c = clamp(raw), k = keyOf(c);
+      if (cache.has(k)) return cache.get(k);
+      let best = null;
+      for (const s of STRATEGIES) {
+        const plan = packLoad(cfg, c, s);
+        const r = { counts: c, key: k, plan, m: metrics(cfg, plan, req) };
+        if (!best || cmp(r, best) < 0) best = r;
+      }
+      cache.set(k, best); results.push(best);
+      return best;
+    };
+    let lastYield = now();
+    const tick = async () => {
+      if (now() - lastYield < 25) return false;
+      if (opt.onProgress) opt.onProgress({ evaluated: results.length, elapsed: now() - t0 });
+      await new Promise(r => setTimeout(r, 0));
+      lastYield = now();
+      return !!(opt.isCancelled && opt.isCancelled());
+    };
+
+    const base = clamp({});
+    const seeds = [base];
+    for (const t of types) {
+      const c = { ...base }, v = volOf(t) / 1000;
+      if (req.liters > 0) c[t.id] += Math.max(0, Math.ceil((req.liters - volL(base)) / v - 1e-9));
+      else if (req.count > 0) c[t.id] += Math.max(0, req.count - countOf(base));
+      seeds.push(c);
+    }
+    if (req.liters > 0 && types.length > 1) {
+      const c = { ...base };
+      const sorted = types.slice().sort((a, b) => volOf(b) - volOf(a));
+      for (const t of sorted) { const v = volOf(t) / 1000; while (volL(c) + v <= req.liters + 1e-9 && c[t.id] < hi[t.id]) c[t.id]++; }
+      const small = sorted[sorted.length - 1];
+      while (volL(c) < req.liters - 1e-9 && c[small.id] < hi[small.id]) c[small.id]++;
+      seeds.push(c);
+    }
+    for (const s of seeds) { evaluate(s); if (await tick()) return null; }
+
+    function* neighbors(c) {
+      for (const t of types) for (const d of [1, -1, 3, -3]) yield { ...c, [t.id]: c[t.id] + d };
+      for (const t of types) {
+        if (c[t.id] <= lo[t.id]) continue;
+        for (const u of types) {
+          if (t === u) continue;
+          const k = Math.max(1, Math.ceil(volOf(t) / volOf(u) - 1e-9));
+          yield { ...c, [t.id]: c[t.id] - 1, [u.id]: c[u.id] + k };
+          if (k > 1) yield { ...c, [t.id]: c[t.id] - 1, [u.id]: c[u.id] + 1 };
+          const moved = c[t.id] - lo[t.id];
+          yield { ...c, [t.id]: lo[t.id], [u.id]: c[u.id] + Math.ceil(moved * volOf(t) / volOf(u) - 1e-9) };
+        }
+      }
+    }
+
+    const expanded = new Set();
+    outer: while (now() - t0 < budget) {
+      results.sort(cmp);
+      const node = results.find(r => !expanded.has(r.key));
+      if (!node) break;
+      expanded.add(node.key);
+      for (const nb of neighbors(node.counts)) {
+        if (now() - t0 >= budget) break outer;
+        evaluate(nb);
+        if (await tick()) return null;
+      }
+    }
+    results.sort(cmp);
+    const seen = new Set(), alternatives = [];
+    for (const r of results) {
+      const sig = mixSignature(cfg, r.plan);
+      if (seen.has(sig)) continue;
+      seen.add(sig); alternatives.push(r);
+      if (alternatives.length >= 8) break;
+    }
+    return { best: alternatives[0], alternatives, evaluated: results.length, ms: now() - t0, req, ctx };
+  }
+
+  G.Solver = { defaults, normalize, requirement, dimsOptions, MaxRects, packLoad, metrics, context, compareMetrics, weightedScore, optimize, PALETTE, OBJECTIVE_IDS };
+})(globalThis);
+</script>
+<script>
+(function () {
+  'use strict';
+  const S = globalThis.Solver;
+  const ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+  const FONT = getComputedStyle(document.body).getPropertyValue('--font') || 'sans-serif';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (v, d) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d || 0, minimumFractionDigits: 0 });
+  const uid = () => Math.random().toString(36).slice(2, 8);
+  const OBJECTIVES = {
+    waste: { label: 'Minimize wasted pallet space', hint: 'Empty space and padding inside the load, up to its height.' },
+    boxes: { label: 'Minimize number of boxes', hint: 'Fewer boxes to buy, pack and carry.' },
+    types: { label: 'Minimize different box sizes', hint: 'Buy as few distinct box models as possible.' },
+    padding: { label: 'Constant box height per layer', hint: 'Boxes in a layer share one height; any gap is filled with padding. Less padding is better.' }
+  };
+
+  const embedded = readEmbedded();
+  const STORE = 'pallet-planner:' + (embedded && embedded.stamp ? embedded.stamp : 'local');
+  let state = loadState();
+  let result = null, current = null, run = 0, timer = null, raf = 0;
+  const VIEW0 = { yaw: -2.05, pitch: 0.55, zoom: 1 };
+  const view = { ...VIEW0, explode: 0, labels: true, padding: true, hl: -1, scale2d: 3 };
+
+  function readEmbedded() {
+    try { const t = $('#embedded-config').textContent.trim(); return t ? JSON.parse(t) : null; } catch (e) { return null; }
+  }
+  function loadState() {
+    const h = location.hash.match(/^#c=([\w-]+)/);
+    if (h) {
+      try {
+        const c = S.normalize(decode(h[1]));
+        history.replaceState(null, '', location.pathname + location.search);
+        return c;
+      } catch (e) { }
+    }
+    try { const s = localStorage.getItem(STORE); if (s) return S.normalize(JSON.parse(s)); } catch (e) { }
+    if (embedded) return S.normalize(embedded);
+    return S.defaults();
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { } }
+  function encode(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decode(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  }
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  function nextColor() {
+    const used = new Set([...state.boxes, ...state.objects].map(x => x.color));
+    return S.PALETTE.find(c => !used.has(c)) || S.PALETTE[(state.boxes.length + state.objects.length) % S.PALETTE.length];
+  }
+  function itemByKey(key) {
+    if (!key) return null;
+    if (key.startsWith('b:')) return state.boxes.find(b => b.id === key.slice(2)) || null;
+    if (key.startsWith('o:')) return state.objects.find(o => o.id === key.slice(2)) || null;
+    return null;
+  }
+
+  function renderForms() {
+    $$('[data-l=pallet]').forEach(i => { i.value = state.pallet[i.dataset.f]; });
+    $('[data-f=searchS]').value = state.searchMs / 1000;
+    $('#capValue').value = state.capacity.value;
+    renderBoxes(); renderObjects(); renderCapUnit(); renderObjectives(); renderPins();
+  }
+  function dimCells(list, i, x) {
+    return ['l', 'w', 'h'].map(f => `<td><input type="number" min="0.1" step="any" data-l="${list}" data-i="${i}" data-f="${f}" value="${x[f]}"></td>`).join('');
+  }
+  function renderBoxes() {
+    $('#boxesTbl').innerHTML = `<tr><th></th><th></th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Min</th><th>Max</th><th></th></tr>` +
+      state.boxes.map((b, i) => `<tr class="${b.on ? '' : 'off'}">
+        <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="on" ${b.on ? 'checked' : ''} title="Use this box size"></td>
+        <td><input type="color" data-l="boxes" data-i="${i}" data-f="color" value="${b.color}"></td>
+        <td><input type="text" class="nm" data-l="boxes" data-i="${i}" data-f="name" value="${esc(b.name)}"></td>
+        ${dimCells('boxes', i, b)}
+        <td><input type="checkbox" data-l="boxes" data-i="${i}" data-f="upright" ${b.orient === 'upright' ? 'checked' : ''} title="Keep upright (H stays vertical)"></td>
+        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="min" value="${b.min ?? ''}" placeholder="0"></td>
+        <td><input type="number" min="0" step="1" data-l="boxes" data-i="${i}" data-f="max" value="${b.max ?? ''}" placeholder="∞"></td>
+        <td><button class="x" data-del="boxes" data-i="${i}" title="Delete">×</button></td></tr>`).join('');
+  }
+  function renderObjects() {
+    $('#objectsTbl').innerHTML = `<tr><th></th><th></th><th>Name</th><th>L</th><th>W</th><th>H</th><th title="Keep upright">↑</th><th>Qty</th><th></th></tr>` +
+      state.objects.map((o, i) => `<tr class="${o.on ? '' : 'off'}">
+        <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="on" ${o.on ? 'checked' : ''} title="Ship this object"></td>
+        <td><input type="color" data-l="objects" data-i="${i}" data-f="color" value="${o.color}"></td>
+        <td><input type="text" class="nm" data-l="objects" data-i="${i}" data-f="name" value="${esc(o.name)}"></td>
+        ${dimCells('objects', i, o)}
+        <td><input type="checkbox" data-l="objects" data-i="${i}" data-f="upright" ${o.orient === 'upright' ? 'checked' : ''} title="Keep upright (H stays vertical)"></td>
+        <td><input type="number" min="0" step="1" data-l="objects" data-i="${i}" data-f="qty" value="${o.qty}"></td>
+        <td><button class="x" data-del="objects" data-i="${i}" title="Delete">×</button></td></tr>`).join('');
+  }
+  function renderCapUnit() {
+    const sel = $('#capUnit');
+    const opts = [
+      ...state.boxes.map(b => [`type:${b.id}`, `× ${b.name} (${fmt(b.l * b.w * b.h / 1000, 1)} L each)`]),
+      ['count', 'boxes of any size'],
+      ['liters', 'liters']
+    ];
+    if (!opts.some(o => o[0] === state.capacity.unit)) state.capacity.unit = 'liters';
+    sel.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === state.capacity.unit ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    updateCapHint();
+  }
+  function updateCapHint() {
+    const r = S.requirement(state);
+    $('#capHint').textContent = state.capacity.unit === 'count'
+      ? `At least ${r.count} boxes in total, any mix of sizes.`
+      : `At least ${fmt(r.liters, 1)} L of box volume, any mix of sizes. Extra boxes are added only when they help a higher priority.`;
+  }
+  function renderObjectives() {
+    const o = state.objectives;
+    $('#objMode').value = o.mode;
+    $('#objList').innerHTML = o.order.map((x, i) => `<li class="${x.on ? '' : 'off'}">
+      <span class="rank">${i + 1}</span>
+      <input type="checkbox" data-l="objectives" data-i="${i}" data-f="on" ${x.on ? 'checked' : ''} title="Use this objective">
+      <div class="ol"><b>${esc(OBJECTIVES[x.id].label)}</b><small>${esc(OBJECTIVES[x.id].hint)}</small>
+      ${o.mode === 'weighted' ? `<label class="wt">weight <input type="range" min="0" max="10" step="0.5" data-l="objectives" data-i="${i}" data-f="w" value="${x.w}"><span>${x.w}</span></label>` : ''}</div>
+      <span class="mv"><button data-mv="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="Higher priority">↑</button><button data-mv="1" data-i="${i}" ${i === o.order.length - 1 ? 'disabled' : ''} title="Lower priority">↓</button></span></li>`).join('');
+    $('#objHint').textContent = o.mode === 'weighted'
+      ? 'Each objective is scaled to 0–1 and multiplied by its weight; the lowest total wins.'
+      : 'The top objective decides first. Lower ones only break ties (waste within 1 %, padding within 0.5 %).';
+  }
+  function itemOptions(sel) {
+    const group = (label, list, prefix) => `<optgroup label="${label}">` + list.map(x => {
+      const v = prefix + x.id;
+      return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(x.name)}${x.on ? '' : ' (off)'}</option>`;
+    }).join('') + '</optgroup>';
+    return group('Objects', state.objects, 'o:') + group('Boxes', state.boxes, 'b:');
+  }
+  function layerOptions(sel) {
+    const opts = [['bottom', 'Bottom layer']];
+    for (let i = 2; i <= 10; i++) opts.push([String(i), `Layer ${i}`]);
+    opts.push(['top', 'Top layer']);
+    return opts.map(([v, t]) => `<option value="${v}" ${String(sel) === v ? 'selected' : ''}>${t}</option>`).join('');
+  }
+  function renderPins() {
+    $('#pinsList').innerHTML = state.pins.length ? state.pins.map((p, i) => `<div class="pin">
+      <select data-l="pins" data-i="${i}" data-f="item">${itemOptions(p.item)}</select>
+      <select data-l="pins" data-i="${i}" data-f="layer">${layerOptions(p.layer)}</select>
+      <input type="number" step="any" min="0" placeholder="x" data-l="pins" data-i="${i}" data-f="x" value="${p.x ?? ''}" title="x (cm from the left edge)">
+      <input type="number" step="any" min="0" placeholder="y" data-l="pins" data-i="${i}" data-f="y" value="${p.y ?? ''}" title="y (cm from the front edge)">
+      <label title="Turn the footprint 90°"><input type="checkbox" data-l="pins" data-i="${i}" data-f="rot" ${p.rot ? 'checked' : ''}> ⟳</label>
+      <button class="x" data-del="pins" data-i="${i}" title="Delete">×</button></div>`).join('') : '<p class="hint" style="margin:0 0 4px">No constraints yet.</p>';
+  }
+
+  function applyField(t) {
+    const l = t.dataset.l, f = t.dataset.f, i = +t.dataset.i;
+    if (l === 'objmode') { state.objectives.mode = t.value; return true; }
+    const target = l === 'pallet' ? state.pallet : l === 'capacity' ? state.capacity : l === 'root' ? state
+      : l === 'objectives' ? state.objectives.order[i] : (state[l] || [])[i];
+    if (!target) return false;
+    if (t.type === 'checkbox') {
+      if (f === 'upright') target.orient = t.checked ? 'upright' : 'any'; else target[f] = t.checked;
+      return true;
+    }
+    if (t.type === 'number' || t.type === 'range') {
+      if (t.value === '') {
+        if (['min', 'max', 'x', 'y'].includes(f)) { target[f] = null; return true; }
+        return false;
+      }
+      const v = Number(t.value);
+      if (!Number.isFinite(v) || v < 0) return false;
+      if (['l', 'w', 'h', 'maxH'].includes(f) && v <= 0) return false;
+      if (f === 'searchS') { if (v < 0.1) return false; state.searchMs = Math.round(v * 1000); return true; }
+      target[f] = ['qty', 'min', 'max'].includes(f) ? Math.round(v) : v;
+      return true;
+    }
+    target[f] = t.value;
+    return true;
+  }
+  function changed() { save(); updateCapHint(); schedule(); }
+
+  const aside = $('aside');
+  aside.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.dataset.l || t.type === 'checkbox' || t.tagName === 'SELECT') return;
+    if (!applyField(t)) return;
+    if (t.type === 'range' && t.nextElementSibling) t.nextElementSibling.textContent = t.value;
+    if (t.dataset.f === 'color') { save(); if (current) renderResults(); return; }
+    changed();
+  });
+  aside.addEventListener('change', e => {
+    const t = e.target;
+    if (!t.dataset.l) return;
+    if (t.type === 'checkbox' || t.tagName === 'SELECT') {
+      if (!applyField(t)) return;
+      if (t.dataset.l === 'objmode') renderObjectives();
+      if (t.dataset.f === 'on') {
+        const row = t.closest('tr, li');
+        if (row) row.classList.toggle('off', !t.checked);
+        renderPins();
+      }
+      if (t.dataset.l === 'capacity') updateCapHint();
+      changed();
+    } else if (t.dataset.f === 'name') {
+      renderPins(); renderCapUnit();
+    } else if (t.type === 'number' && !applyField(t)) {
+      renderForms();
+    }
+  });
+  aside.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.add === 'boxes') {
+      state.boxes.push({ id: uid(), name: `Box ${state.boxes.length + 1}`, l: 40, w: 30, h: 30, on: true, orient: 'any', min: null, max: null, color: nextColor() });
+      renderBoxes(); renderCapUnit(); renderPins(); changed();
+    } else if (t.dataset.add === 'objects') {
+      state.objects.push({ id: uid(), name: `Object ${state.objects.length + 1}`, l: 50, w: 40, h: 30, qty: 1, on: true, orient: 'any', color: nextColor() });
+      renderObjects(); renderPins(); changed();
+    } else if (t.dataset.del) {
+      const list = t.dataset.del, i = +t.dataset.i;
+      const gone = state[list][i];
+      state[list].splice(i, 1);
+      if (list !== 'pins') {
+        const key = (list === 'boxes' ? 'b:' : 'o:') + gone.id;
+        state.pins = state.pins.filter(p => p.item !== key);
+        if (state.capacity.unit === 'type:' + gone.id) {
+          state.capacity.value = Math.round(state.capacity.value * gone.l * gone.w * gone.h / 1000);
+          state.capacity.unit = 'liters';
+          $('#capValue').value = state.capacity.value;
+        }
+      }
+      renderForms(); changed();
+    } else if (t.dataset.mv) {
+      const i = +t.dataset.i, j = i + +t.dataset.mv, o = state.objectives.order;
+      if (j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      renderObjectives(); changed();
+    } else if (t.id === 'addPin') {
+      const first = state.objects.find(o => o.on) || state.boxes.find(b => b.on);
+      state.pins.push({ id: uid(), item: first ? (state.objects.includes(first) ? 'o:' : 'b:') + first.id : '', layer: 'bottom', x: null, y: null, rot: false });
+      renderPins(); changed();
+    } else if (t.id === 'btnReset') {
+      if (!confirm('Reset every setting to the defaults?')) return;
+      state = S.defaults(); renderForms(); changed();
+    }
+  });
+
+  function setStatus(s) { $('#status').textContent = s; }
+  function schedule() {
+    clearTimeout(timer);
+    setStatus('Changes pending…');
+    timer = setTimeout(optimize, 400);
+  }
+  async function optimize() {
+    clearTimeout(timer);
+    const my = ++run;
+    setStatus('Optimizing…');
+    const cfg = JSON.parse(JSON.stringify(state));
+    const res = await S.optimize(cfg, {
+      budgetMs: state.searchMs,
+      isCancelled: () => my !== run,
+      onProgress: p => { if (my === run) setStatus(`Optimizing… ${p.evaluated} box mixes tried`); }
+    });
+    if (my !== run || !res) return;
+    result = res; current = res.best; view.hl = -1;
+    renderResults();
+    setStatus(`Best of ${res.evaluated} box mixes · ${fmt(res.ms / 1000, 1)} s`);
+  }
+
+  function renderResults() { renderSummary(); draw3D(); renderLayers(); drawSide(); renderAlts(); }
+
+  function mixText(plan) {
+    const parts = state.boxes.map(b => [b, plan.placed['b:' + b.id] || 0]).filter(x => x[1]);
+    return parts.length ? parts.map(([b, n]) => `${n} × ${b.name}`).join(' + ') : 'no boxes';
+  }
+  function renderSummary() {
+    const el = $('#summary');
+    if (!current) { el.innerHTML = '<p class="muted">Optimizing…</p>'; return; }
+    const { plan, m } = current, req = result.req, P = state.pallet;
+    const rows = state.boxes.map(b => ({ b, n: plan.placed['b:' + b.id] || 0 })).filter(x => x.n);
+    const objRows = state.objects.filter(o => o.on && o.qty > 0).map(o => ({ o, n: plan.placed['o:' + o.id] || 0 }));
+    const warnings = [];
+    for (const u of plan.unplaced) if (u.kind === 'object') warnings.push(`${u.count} × ${u.name} did not fit on the pallet.`);
+    for (const p of plan.pinIssues) { const it = itemByKey(p.pin.item); warnings.push(`Constraint for ${it ? it.name : 'a deleted item'} not met: ${p.reason}.`); }
+    if (m.deficit > 1e-9) warnings.push(`Box capacity is ${fmt(m.capL, 1)} L, below what you need (${req.label}${req.liters ? ` = ${fmt(req.liters, 1)} L` : ''}). Allow more box sizes, raise max counts, or raise the max height.`);
+    el.innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><div class="l">Boxes to get</div><div class="v">${m.boxes}</div><div class="s">${m.types} size${m.types === 1 ? '' : 's'}</div></div>
+        <div class="kpi"><div class="l">Box capacity</div><div class="v">${fmt(m.capL, 0)} L</div><div class="s">need ${esc(req.label)}${req.liters ? ` = ${fmt(req.liters, 0)} L` : ''}</div></div>
+        <div class="kpi"><div class="l">Load height</div><div class="v">${fmt(plan.height, 1)} cm</div><div class="s">+ ${fmt(P.deck, 1)} cm pallet = ${fmt(plan.height + P.deck, 1)} cm · max ${fmt(P.maxH)}</div></div>
+        <div class="kpi"><div class="l">Pallet fill</div><div class="v">${fmt((1 - m.waste) * 100, 1)} %</div><div class="s">of ${fmt(P.l)} × ${fmt(P.w)} × ${fmt(plan.height, 1)} cm</div></div>
+        <div class="kpi"><div class="l">Padding</div><div class="v">${fmt(plan.padVol / 1000, 1)} L</div><div class="s">${fmt(m.padding * 100, 1)} % of the load</div></div>
+        <div class="kpi"><div class="l">Layers</div><div class="v">${plan.layers.length}</div><div class="s">${plan.layers.map(l => fmt(l.h, 1)).join(' · ')} cm</div></div>
+      </div>
+      <table class="list">
+        <tr><th>Box</th><th>Size (cm)</th><th class="n">Qty</th><th class="n">Volume</th></tr>
+        ${rows.map(r => `<tr><td><span class="sw" style="background:${r.b.color}"></span>${esc(r.b.name)}</td><td>${fmt(r.b.l, 1)} × ${fmt(r.b.w, 1)} × ${fmt(r.b.h, 1)}</td><td class="n"><b>${r.n}</b></td><td class="n">${fmt(r.n * r.b.l * r.b.w * r.b.h / 1000, 1)} L</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No boxes needed.</td></tr>'}
+        ${objRows.map(r => `<tr class="muted"><td><span class="sw" style="background:${r.o.color}"></span>${esc(r.o.name)}</td><td>${fmt(r.o.l, 1)} × ${fmt(r.o.w, 1)} × ${fmt(r.o.h, 1)}</td><td class="n">${r.n}/${r.o.qty}</td><td class="n">object</td></tr>`).join('')}
+      </table>
+      ${warnings.length ? `<ul class="warn">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '<p class="okmsg">✓ Every object fits, all constraints hold and the capacity target is met.</p>'}
+      <p class="hint">Ranked by ${state.objectives.order.filter(o => o.on).map((o, i) => `${i + 1}. ${OBJECTIVES[o.id].label.toLowerCase()}`).join(', ') || 'nothing (all objectives off)'}${state.objectives.mode === 'weighted' ? ' (weighted)' : ''}.</p>`;
+  }
+
+  function sizeCanvas(c, w, h) {
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return g;
+  }
+  function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  function shade(hex, f) {
+    let [r, g, b] = rgb(hex);
+    if (f >= 1) { const t = f - 1; r += (255 - r) * t; g += (255 - g) * t; b += (255 - b) * t; } else { r *= f; g *= f; b *= f; }
+    return `rgb(${r | 0},${g | 0},${b | 0})`;
+  }
+  function inkFor(hex) { const [r, g, b] = rgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#1d2330' : '#ffffff'; }
+  const WOOD = '#c8a171', WOOD_DARK = '#a9855a';
+
+  function camera() {
+    const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    return { d: [cp * cy, cp * sy, sp], r: [-sy, cy, 0], u: [-sp * cy, -sp * sy, cp] };
+  }
+  function sceneBoxes(plan) {
+    const L = state.pallet.l, W = state.pallet.w, D = state.pallet.deck, out = [];
+    if (D > 0) {
+      const t = Math.min(2.2, D / 4), bw = W * 0.14, bl = L * 0.12;
+      for (let k = 0; k < 5; k++) { const y = (W - bw) * k / 4; out.push({ c: [0, y, -t, L, y + bw, 0], color: WOOD, kind: 'pallet' }); }
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        const x = (L - bl) * a / 2, y = (W - bw) * b / 2;
+        out.push({ c: [x, y, -D + t, x + bl, y + bw, -t], color: WOOD_DARK, kind: 'pallet' });
+      }
+      for (let b = 0; b < 3; b++) { const y = (W - bw) * b / 2; out.push({ c: [0, y, -D, L, y + bw, -D + t], color: WOOD, kind: 'pallet' }); }
+    }
+    plan.layers.forEach((layer, li) => {
+      const ez = li * view.explode;
+      for (const it of layer.items) {
+        for (let s = 0; s < it.stack; s++) {
+          const z0 = layer.z + ez + s * it.h;
+          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.h], color: it.color, kind: it.kind, layer: li, label: s === it.stack - 1 ? it.name + (it.stack > 1 ? ` ×${it.stack}` : '') : null, it });
+        }
+        if (view.padding && it.pad > 0.05) {
+          const z0 = layer.z + ez + it.stack * it.h;
+          out.push({ c: [it.x, it.y, z0, it.x + it.l, it.y + it.w, z0 + it.pad], kind: 'pad', layer: li });
+        }
+      }
+    });
+    return out;
+  }
+  function sortBoxes(boxes, cam, P) {
+    const n = boxes.length, d = cam.d;
+    const pb = boxes.map(b => {
+      const [x0, y0, z0, x1, y1, z1] = b.c;
+      let a = Infinity, bb = -Infinity, c = Infinity, e = -Infinity;
+      for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) {
+        const q = P([x, y, z]);
+        a = Math.min(a, q[0]); bb = Math.max(bb, q[0]); c = Math.min(c, q[1]); e = Math.max(e, q[1]);
+      }
+      const depth = ((x0 + x1) * d[0] + (y0 + y1) * d[1] + (z0 + z1) * d[2]) / 2;
+      return [a, bb, c, e, depth];
+    });
+    const after = Array.from({ length: n }, () => []), indeg = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const A = pb[i], B = pb[j];
+      if (A[1] <= B[0] + 1e-6 || B[1] <= A[0] + 1e-6 || A[3] <= B[2] + 1e-6 || B[3] <= A[2] + 1e-6) continue;
+      const a = boxes[i].c, b = boxes[j].c;
+      let front = 0;
+      for (let k = 0; k < 3 && !front; k++) {
+        if (Math.abs(d[k]) < 1e-9) continue;
+        if (a[k + 3] <= b[k] + 1e-6) front = d[k] > 0 ? 1 : -1;
+        else if (b[k + 3] <= a[k] + 1e-6) front = d[k] > 0 ? -1 : 1;
+      }
+      if (front === 1) { after[i].push(j); indeg[j]++; } else if (front === -1) { after[j].push(i); indeg[i]++; }
+    }
+    const done = new Array(n).fill(false), order = [];
+    for (let step = 0; step < n; step++) {
+      let pick = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && indeg[i] === 0 && (pick < 0 || pb[i][4] < pb[pick][4])) pick = i;
+      if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || pb[i][4] < pb[pick][4])) pick = i;
+      done[pick] = true; order.push(boxes[pick]);
+      for (const j of after[pick]) indeg[j]--;
+    }
+    return order;
+  }
+  function draw3D() {
+    const c = $('#view3d');
+    const W = c.clientWidth || 600, H = c.clientHeight || 470;
+    const g = sizeCanvas(c, W, H);
+    g.clearRect(0, 0, W, H);
+    if (!current) return;
+    const plan = current.plan, cam = camera();
+    const P = p => [p[0] * cam.r[0] + p[1] * cam.r[1] + p[2] * cam.r[2], p[0] * cam.u[0] + p[1] * cam.u[1] + p[2] * cam.u[2]];
+    const boxes = sceneBoxes(plan);
+    const L = state.pallet.l, Wd = state.pallet.w, D = state.pallet.deck;
+    const topZ = Math.max(plan.height + Math.max(0, plan.layers.length - 1) * view.explode, 10);
+    const ctr = [L / 2, Wd / 2, (topZ - D) / 2];
+    const rad = Math.hypot(L, Wd, topZ + D) / 2;
+    const s = Math.min(W, H) / (2 * rad) * 0.95 * view.zoom;
+    const pc = P(ctr);
+    const T = p => { const q = P(p); return [W / 2 + (q[0] - pc[0]) * s, H / 2 - (q[1] - pc[1]) * s]; };
+    const order = sortBoxes(boxes, cam, P);
+    g.lineJoin = 'round';
+    g.font = `11px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const lx = T([L / 2, Wd + 10, -D]); g.fillText(`${fmt(L)} cm`, lx[0], lx[1]);
+    const ly = T([L + 12, Wd / 2, -D]); g.fillText(`${fmt(Wd)} cm`, ly[0], ly[1]);
+    for (const b of order) drawBox(g, b, cam, T);
+    g.globalAlpha = 1;
+    g.font = `600 12px ${FONT}`; g.fillStyle = '#6b7385'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const f = T([L / 2, -10, -D]); g.fillText('FRONT', f[0], f[1]);
+    const o = T([0, 0, -D]); g.font = `11px ${FONT}`; g.fillText('0,0', o[0] - 14, o[1] + 6);
+  }
+  function drawBox(g, b, cam, T) {
+    const [x0, y0, z0, x1, y1, z1] = b.c, d = cam.d;
+    const faces = [];
+    const xf = d[0] > 0 ? x1 : x0, yf = d[1] > 0 ? y1 : y0;
+    if (Math.abs(d[0]) > 1e-6) faces.push({ p: [[xf, y0, z0], [xf, y1, z0], [xf, y1, z1], [xf, y0, z1]], f: 0.76 });
+    if (Math.abs(d[1]) > 1e-6) faces.push({ p: [[x0, yf, z0], [x1, yf, z0], [x1, yf, z1], [x0, yf, z1]], f: 0.9 });
+    if (d[2] > 1e-6) faces.push({ p: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], f: 1.12, top: true });
+    else if (d[2] < -1e-6) faces.push({ p: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], f: 0.6 });
+    g.globalAlpha = view.hl >= 0 && b.kind !== 'pallet' && b.layer !== view.hl ? 0.13 : 1;
+    for (const face of faces) {
+      g.beginPath();
+      face.p.forEach((p, i) => { const q = T(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
+      g.closePath();
+      if (b.kind === 'pad') {
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.fill();
+        g.setLineDash([3, 3]); g.strokeStyle = 'rgba(90,100,120,0.7)'; g.lineWidth = 0.8; g.stroke(); g.setLineDash([]);
+      } else {
+        g.fillStyle = shade(b.color, face.f); g.fill();
+        g.strokeStyle = b.kind === 'pallet' ? 'rgba(90,60,20,0.45)' : 'rgba(25,30,40,0.5)'; g.lineWidth = 0.8; g.stroke();
+      }
+    }
+    if (view.labels && b.label && d[2] > 1e-6) {
+      const pts = [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map(T);
+      const wpx = Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]));
+      const hpx = Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]));
+      const cpt = T([(x0 + x1) / 2, (y0 + y1) / 2, z1]);
+      g.font = `600 11px ${FONT}`;
+      const tw = g.measureText(b.label).width;
+      if (tw < wpx * 0.85 && hpx > 12) {
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.strokeText(b.label, cpt[0], cpt[1]);
+        g.fillStyle = '#1d2330'; g.fillText(b.label, cpt[0], cpt[1]);
+      }
+    }
+  }
+  function req3D() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw3D(); }); }
+
+  const cv = $('#view3d');
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    view.yaw -= (e.clientX - drag.x) * 0.01;
+    view.pitch = Math.min(1.5707, Math.max(-0.2, view.pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY }; req3D();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.min(6, Math.max(0.3, view.zoom * Math.exp(-e.deltaY * 0.0015))); req3D(); }, { passive: false });
+  cv.addEventListener('dblclick', () => { Object.assign(view, VIEW0); req3D(); });
+  $('#resetView').addEventListener('click', () => { Object.assign(view, VIEW0); view.explode = 0; $('#explode').value = 0; view.hl = -1; renderLayers(); req3D(); });
+  $('#explode').addEventListener('input', e => { view.explode = +e.target.value; req3D(); });
+  $('#showLabels').addEventListener('change', e => { view.labels = e.target.checked; req3D(); });
+  $('#showPad').addEventListener('change', e => { view.padding = e.target.checked; req3D(); });
+  $('#scale2d').value = view.scale2d;
+  $('#scaleLbl').textContent = `${view.scale2d} px/cm`;
+  $('#scale2d').addEventListener('input', e => { view.scale2d = +e.target.value; $('#scaleLbl').textContent = `${view.scale2d} px/cm`; renderLayers(); });
+
+  function fitText(g, lines, w, h) {
+    for (let k = lines.length; k >= 1; k--) {
+      const ls = lines.slice(0, k);
+      for (let fs = 12; fs >= 8; fs--) {
+        if (ls.length * fs * 1.2 > h - 4) continue;
+        const ok = ls.every((t, j) => { g.font = `${j ? 400 : 600} ${fs}px ${FONT}`; return g.measureText(t).width <= w - 6; });
+        if (ok) return { fs, lines: ls };
+      }
+    }
+    return null;
+  }
+  function drawPlan(canvas, layer, scale) {
+    const L = state.pallet.l, W = state.pallet.w;
+    const m = { l: 34, t: 8, r: 26, b: 26 };
+    const g = sizeCanvas(canvas, L * scale + m.l + m.r, W * scale + m.t + m.b);
+    const X = x => m.l + x * scale, Y = y => m.t + (W - y) * scale;
+    g.fillStyle = '#f4e9d8'; g.fillRect(X(0), Y(W), L * scale, W * scale);
+    g.strokeStyle = 'rgba(150,120,80,0.18)'; g.lineWidth = 1;
+    for (let x = 10; x < L; x += 10) { g.beginPath(); g.moveTo(X(x), Y(0)); g.lineTo(X(x), Y(W)); g.stroke(); }
+    for (let y = 10; y < W; y += 10) { g.beginPath(); g.moveTo(X(0), Y(y)); g.lineTo(X(L), Y(y)); g.stroke(); }
+    const legend = [];
+    layer.items.forEach(it => {
+      const rx = X(it.x), ry = Y(it.y + it.w), rw = it.l * scale, rh = it.w * scale;
+      const dim = view.hl >= 0 && view.hl !== layer.index;
+      g.globalAlpha = dim ? 0.5 : 1;
+      g.fillStyle = it.color; g.fillRect(rx, ry, rw, rh);
+      g.strokeStyle = shade(it.color, 0.55); g.lineWidth = 1.2; g.strokeRect(rx + 0.6, ry + 0.6, rw - 1.2, rh - 1.2);
+      if (it.pinned) { g.fillStyle = '#1d2330'; g.beginPath(); g.arc(rx + 7, ry + 7, 3.2, 0, Math.PI * 2); g.fill(); }
+      const lines = [it.name + (it.stack > 1 ? ` ×${it.stack}` : ''), `${fmt(it.l, 1)}×${fmt(it.w, 1)} · h${fmt(it.h, 1)}`];
+      if (it.pad > 0.05) lines.push(`+${fmt(it.pad, 1)} cm padding`);
+      g.fillStyle = inkFor(it.color); g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fit = fitText(g, lines, rw, rh), rot = false;
+      if (!fit && rh > rw) { fit = fitText(g, lines, rh, rw); rot = !!fit; }
+      if (fit) {
+        g.save(); g.translate(rx + rw / 2, ry + rh / 2); if (rot) g.rotate(-Math.PI / 2);
+        const lh = fit.fs * 1.2, y0 = -(fit.lines.length - 1) * lh / 2;
+        fit.lines.forEach((t, j) => { g.font = `${j ? 400 : 600} ${fit.fs}px ${FONT}`; g.fillText(t, 0, y0 + j * lh); });
+        g.restore();
+      } else {
+        const n = legend.length + 1;
+        legend.push(`${n}: ${lines.join(', ')}`);
+        g.font = `600 10px ${FONT}`; g.fillText(String(n), rx + rw / 2, ry + rh / 2);
+      }
+      g.globalAlpha = 1;
+    });
+    g.strokeStyle = '#8a6a3c'; g.lineWidth = 1.5; g.strokeRect(X(0), Y(W), L * scale, W * scale);
+    g.fillStyle = '#6b7385'; g.strokeStyle = '#9aa1af'; g.lineWidth = 1; g.font = `10px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    const stepLbl = scale < 2.5 ? 40 : 20;
+    for (let x = 0; x <= L + 1e-6; x += 10) {
+      g.beginPath(); g.moveTo(X(x), Y(0)); g.lineTo(X(x), Y(0) + (x % stepLbl === 0 ? 6 : 3)); g.stroke();
+      if (x % stepLbl === 0 && L - x > 6) g.fillText(String(x), X(x), Y(0) + 8);
+    }
+    g.fillText(`${fmt(L, 1)} cm`, X(L), Y(0) + 8);
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (let y = 0; y <= W + 1e-6; y += 10) {
+      g.beginPath(); g.moveTo(X(0), Y(y)); g.lineTo(X(0) - (y % stepLbl === 0 ? 6 : 3), Y(y)); g.stroke();
+      if (y % stepLbl === 0 && W - y > 6) g.fillText(String(y), X(0) - 8, Y(y));
+    }
+    g.fillText(`${fmt(W, 1)}`, X(0) - 8, Y(W) + 4);
+    return legend;
+  }
+  function renderLayers() {
+    const box = $('#layers');
+    if (!current) { box.innerHTML = ''; return; }
+    const plan = current.plan;
+    if (!plan.layers.length) { box.innerHTML = '<p class="muted">Nothing to place.</p>'; return; }
+    box.innerHTML = plan.layers.map((l, i) => `<div class="layer ${view.hl === i ? 'hl' : ''}" data-layer="${i}">
+      <div class="lh"><b>Layer ${i + 1}${i === 0 ? ' (bottom)' : i === plan.layers.length - 1 ? ' (top)' : ''}</b>
+      <span>z ${fmt(l.z, 1)}–${fmt(l.z + l.h, 1)} cm · height ${fmt(l.h, 1)} cm · fill ${fmt(l.fill * 100, 0)} %</span></div>
+      <canvas></canvas><div class="legend"></div></div>`).join('');
+    $$('.layer', box).forEach((el, i) => {
+      const legend = drawPlan($('canvas', el), plan.layers[i], view.scale2d);
+      $('.legend', el).textContent = legend.join(' · ');
+      el.addEventListener('click', () => { view.hl = view.hl === i ? -1 : i; $$('.layer', box).forEach((x, j) => x.classList.toggle('hl', j === view.hl)); req3D(); });
+    });
+  }
+  function drawSide() {
+    const c = $('#sideView');
+    if (!current) return;
+    const plan = current.plan, L = state.pallet.l, D = state.pallet.deck, maxH = state.pallet.maxH;
+    const top = Math.max(maxH, plan.height);
+    const cw = Math.max(300, c.parentElement.clientWidth - 30);
+    const m = { l: 40, r: 120, t: 12, b: 22 };
+    const s = Math.min((cw - m.l - m.r) / L, 440 / (top + D));
+    const g = sizeCanvas(c, L * s + m.l + m.r, (top + D) * s + m.t + m.b);
+    const X = x => m.l + x * s, Z = z => m.t + (top - z) * s;
+    g.fillStyle = WOOD; g.fillRect(X(0), Z(0), L * s, D * s);
+    g.strokeStyle = 'rgba(90,60,20,0.5)'; g.strokeRect(X(0), Z(0), L * s, D * s);
+    const units = [];
+    for (const l of plan.layers) for (const it of l.items) for (let k = 0; k < it.stack; k++) units.push({ it, z: l.z + k * it.h, layer: l.index });
+    units.sort((a, b) => b.it.y - a.it.y);
+    for (const u of units) {
+      g.globalAlpha = view.hl >= 0 && u.layer !== view.hl ? 0.35 : 1;
+      g.fillStyle = u.it.color; g.fillRect(X(u.it.x), Z(u.z + u.it.h), u.it.l * s, u.it.h * s);
+      g.strokeStyle = shade(u.it.color, 0.55); g.lineWidth = 1; g.strokeRect(X(u.it.x) + 0.5, Z(u.z + u.it.h) + 0.5, u.it.l * s - 1, u.it.h * s - 1);
+    }
+    g.globalAlpha = 1;
+    g.font = `11px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    for (const l of plan.layers) {
+      g.strokeStyle = 'rgba(29,35,48,0.35)'; g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(X(0), Z(l.z + l.h)); g.lineTo(X(L) + 6, Z(l.z + l.h)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#1d2330';
+      if (l.h * s >= 10) g.fillText(`L${l.index + 1} · ${fmt(l.h, 1)} cm`, X(L) + 10, Z(l.z + l.h / 2));
+    }
+    g.strokeStyle = '#c92a2a'; g.setLineDash([6, 4]);
+    g.beginPath(); g.moveTo(X(0) - 4, Z(maxH)); g.lineTo(X(L) + 6, Z(maxH)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#c92a2a'; g.fillText(`max ${fmt(maxH)} cm`, X(L) + 10, Z(maxH));
+    g.fillStyle = '#6b7385'; g.textAlign = 'right'; g.strokeStyle = '#9aa1af';
+    for (let z = 0; z <= top + 1e-6; z += 20) {
+      g.beginPath(); g.moveTo(X(0) - 5, Z(z)); g.lineTo(X(0), Z(z)); g.stroke();
+      g.fillText(String(z), X(0) - 8, Z(z));
+    }
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText(`${fmt(L, 1)} cm`, X(L / 2), Z(-D) + 5);
+  }
+  function renderAlts() {
+    const el = $('#alts');
+    if (!result) { el.innerHTML = ''; return; }
+    el.innerHTML = `<table class="list"><tr><th>#</th><th>Box mix</th><th class="n">Boxes</th><th class="n">Sizes</th><th class="n">Capacity</th><th class="n">Fill</th><th class="n">Padding</th><th class="n">Height</th><th></th></tr>` +
+      result.alternatives.map((r, i) => `<tr data-i="${i}" class="${r === current ? 'sel' : ''}"><td>${i + 1}</td><td>${esc(mixText(r.plan))}</td>
+        <td class="n">${r.m.boxes}</td><td class="n">${r.m.types}</td><td class="n">${fmt(r.m.capL, 0)} L</td>
+        <td class="n">${fmt((1 - r.m.waste) * 100, 1)} %</td><td class="n">${fmt(r.plan.padVol / 1000, 1)} L</td><td class="n">${fmt(r.plan.height, 1)} cm</td>
+        <td>${r.m.feasible ? '✓' : '<span style="color:var(--warn)">⚠</span>'}</td></tr>`).join('') + '</table>';
+    $$('tr[data-i]', el).forEach(tr => tr.addEventListener('click', () => { current = result.alternatives[+tr.dataset.i]; view.hl = -1; renderResults(); }));
+  }
+
+  function download(name, data, type) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function csvCell(v) { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function exportCsv() {
+    if (!current) return;
+    const plan = current.plan, rows = [['Packing list'], ['Item', 'Kind', 'L cm', 'W cm', 'H cm', 'Qty', 'Volume L']];
+    for (const b of state.boxes) { const n = plan.placed['b:' + b.id] || 0; if (n) rows.push([b.name, 'box', b.l, b.w, b.h, n, fmt(n * b.l * b.w * b.h / 1000, 1)]); }
+    for (const o of state.objects) { const n = plan.placed['o:' + o.id] || 0; if (n) rows.push([o.name, 'object', o.l, o.w, o.h, n, fmt(n * o.l * o.w * o.h / 1000, 1)]); }
+    rows.push([], ['Placements (x from left, y from front, z from pallet deck; cm)'], ['Layer', 'Item', 'x', 'y', 'z', 'Footprint L', 'Footprint W', 'Unit H', 'Stack', 'Padding', 'Pinned']);
+    for (const l of plan.layers) for (const it of l.items) rows.push([l.index + 1, it.name, it.x, it.y, it.z, it.l, it.w, it.h, it.stack, Math.round(it.pad * 10) / 10, it.pinned ? 'yes' : '']);
+    download('pallet-plan.csv', rows.map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
+  }
+  function exportPng() {
+    if (!current) return;
+    const dpr = window.devicePixelRatio || 1, pad = 20 * dpr;
+    const parts = [{ t: '3D view', c: $('#view3d') }, { t: 'Side view (front)', c: $('#sideView') }];
+    $$('#layers .layer').forEach((el, i) => parts.push({ t: $('.lh', el).textContent.replace(/\s+/g, ' ').trim(), c: $('canvas', el) }));
+    const maxW = Math.max(...parts.map(p => p.c.width), 900 * dpr);
+    let x = pad, y = 70 * dpr, rowH = 0;
+    const pos = parts.map(p => {
+      if (x + p.c.width > maxW + pad && x > pad) { x = pad; y += rowH + 30 * dpr; rowH = 0; }
+      const r = { x, y }; x += p.c.width + pad; rowH = Math.max(rowH, p.c.height); return r;
+    });
+    const out = document.createElement('canvas');
+    out.width = maxW + 2 * pad; out.height = y + rowH + pad;
+    const g = out.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
+    g.fillStyle = '#1d2330'; g.font = `700 ${18 * dpr}px ${FONT}`; g.textBaseline = 'top';
+    g.fillText(`Pallet plan · ${fmt(state.pallet.l)} × ${fmt(state.pallet.w)} cm · load height ${fmt(current.plan.height, 1)} cm`, pad, 16 * dpr);
+    g.font = `${13 * dpr}px ${FONT}`; g.fillStyle = '#6b7385';
+    g.fillText(`${mixText(current.plan)} · ${fmt(current.m.capL, 0)} L box capacity · fill ${fmt((1 - current.m.waste) * 100, 1)} %`, pad, 42 * dpr);
+    parts.forEach((p, i) => {
+      g.fillStyle = '#6b7385'; g.font = `600 ${11 * dpr}px ${FONT}`;
+      g.fillText(p.t, pos[i].x, pos[i].y - 16 * dpr);
+      g.drawImage(p.c, pos[i].x, pos[i].y);
+    });
+    out.toBlob(b => download('pallet-plan.png', b));
+  }
+  function exportHtml() {
+    const cfg = { ...state, stamp: Date.now() };
+    const json = JSON.stringify(cfg).replace(/</g, '\\u003c');
+    const re = /(<script type="application\/json" id="embedded-config">)[\s\S]*?(<\/script>)/;
+    download('pallet-planner.html', ORIGINAL_HTML.replace(re, (m0, a, b) => a + json + b), 'text/html');
+    toast('Downloaded a standalone HTML with this setup built in');
+  }
+  async function shareLink() {
+    const url = location.href.split('#')[0] + '#c=' + encode(state);
+    try { await navigator.clipboard.writeText(url); toast('Link copied. It opens this exact setup.'); }
+    catch (e) { prompt('Copy this link:', url); }
+  }
+
+  $('#btnRun').addEventListener('click', optimize);
+  $('#btnShare').addEventListener('click', shareLink);
+  $('#btnHtml').addEventListener('click', exportHtml);
+  $('#btnPng').addEventListener('click', exportPng);
+  $('#btnCsv').addEventListener('click', exportCsv);
+  $('#btnJson').addEventListener('click', () => download('pallet-setup.json', JSON.stringify(state, null, 2), 'application/json'));
+  $('#btnImport').addEventListener('click', () => $('#importFile').click());
+  $('#btnPrint').addEventListener('click', () => window.print());
+  $('#importFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { state = S.normalize(JSON.parse(await f.text())); renderForms(); changed(); toast('Setup imported'); }
+    catch (err) { toast('Could not read that file'); }
+    e.target.value = '';
+  });
+  let resizeT = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { draw3D(); drawSide(); }, 120); });
+  window.addEventListener('beforeprint', () => { draw3D(); drawSide(); });
+
+  renderForms();
+  optimize();
+})();
+</script>
+</body>
+</html>
