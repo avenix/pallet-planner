@@ -70,8 +70,8 @@ table.list td.n,table.list th.n{text-align:right;white-space:nowrap}
 .sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.2)}
 .warn{color:var(--warn);margin:8px 0 0;padding-left:18px}
 .okmsg{color:var(--ok);margin-top:8px}
-.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-#view3d{width:100%;height:470px;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
+.split{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#view3d{width:100%;height:560px;display:block;cursor:grab;border-radius:8px;background:linear-gradient(#fbfcfe,#e9edf3);touch-action:none}
 #view3d:active{cursor:grabbing}
 .layers{display:flex;flex-wrap:wrap;gap:14px}
 .layer{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:#fff}
@@ -80,6 +80,7 @@ table.list td.n,table.list th.n{text-align:right;white-space:nowrap}
 .layer .lh span{color:var(--muted);font-size:11.5px}
 .legend{font-size:11px;color:var(--muted);margin-top:4px;max-width:520px}
 canvas{display:block}
+#sideView{margin:0 auto}
 #alts table{width:100%}
 #alts tr{cursor:pointer}
 #alts tr.sel td{background:#eef2ff}
@@ -1051,7 +1052,8 @@ canvas{display:block}
   }
   function draw3D() {
     const c = $('#view3d');
-    const W = c.clientWidth || 600, H = c.clientHeight || 470;
+    c.style.width = '100%';
+    const W = c.clientWidth || 600, H = c.clientHeight || 560;
     const g = sizeCanvas(c, W, H);
     g.clearRect(0, 0, W, H);
     if (!current) return;
@@ -1333,6 +1335,8 @@ canvas{display:block}
   let resizeT = null;
   window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { draw3D(); drawSide(); }, 120); });
   window.addEventListener('beforeprint', () => { draw3D(); drawSide(); });
+  let lastW3 = 0;
+  new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== lastW3) { lastW3 = w; draw3D(); drawSide(); } }).observe($('#view3d').parentElement);
 
   renderForms();
   optimize();
