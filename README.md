@@ -25,6 +25,8 @@ between them in the header). The plan recalculates by itself.
      objective wins, lower ones break ties) or *Weighted mix* (sliders).
    - **Constraints**: force an item onto the bottom, top or a given layer, and
      optionally to an exact x / y (cm from the front-left corner).
+     A **Stackable** constraint makes the top layer cover the same area as the
+     bottom layer, so another pallet can go on top.
 
 Click any color swatch (in the tables or the box list) to recolor an item. The
 views update at once. The browser remembers your setup and your view settings

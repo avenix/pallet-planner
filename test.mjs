@@ -185,6 +185,33 @@ await test('stable stacking can be switched off', async () => {
   assert.ok(r.best.m.feasible);
 });
 
+await test('coverGap: measures how much of the bottom the top misses', async () => {
+  const bottom = [{ x: 0, y: 0, w: 120, h: 80 }];
+  assert.equal(S.coverGap(120, 80, bottom, [{ x: 0, y: 0, w: 120, h: 80 }], 0), 0);
+  assert.ok(Math.abs(S.coverGap(120, 80, bottom, [{ x: 0, y: 0, w: 60, h: 80 }], 0) - 0.5) < 1e-9);
+  assert.equal(S.coverGap(120, 80, bottom, [{ x: 0, y: 0, w: 58, h: 80 }, { x: 62, y: 0, w: 58, h: 80 }], 2), 0);
+});
+
+await test('stackable constraint: the top layer covers the bottom layer', async () => {
+  const cfg = cfgWith({ pins: [{ id: 's', type: 'stackable' }] });
+  assert.equal(cfg.pins[0].type, 'stackable');
+  const r = await S.optimize(cfg, { budgetMs: 1500 });
+  const plan = r.best.plan;
+  assert.ok(r.best.m.feasible, JSON.stringify(r.best.m));
+  checkGeometry(plan);
+  const rects = l => l.items.map(it => ({ x: it.x, y: it.y, w: it.l, h: it.w }));
+  assert.ok(S.coverGap(plan.L, plan.W, rects(plan.layers[0]), rects(plan.layers[plan.layers.length - 1]), cfg.overhang) < 1e-6);
+});
+
+await test('stackable constraint: a miss is reported', async () => {
+  const base = S.defaults();
+  const cfg = cfgWith({ pins: [{ id: 's', type: 'stackable' }], pallet: { l: 120, w: 80, maxH: 60, deck: 14.4 }, boxes: base.boxes.map(b => ({ ...b, max: b.id === 'small' ? 0 : 1 })) });
+  const r = await S.optimize(cfg, { budgetMs: 800 });
+  assert.ok(r.best.m.stackGap > 0);
+  assert.ok(r.best.plan.pinIssues.some(p => p.pin.type === 'stackable'));
+  assert.equal(r.best.m.feasible, false);
+});
+
 for (const r of results) console.log(r.join('  '));
 const failed = results.filter(r => r[0] === 'FAIL').length;
 console.log(`${results.length - failed}/${results.length} passed`);

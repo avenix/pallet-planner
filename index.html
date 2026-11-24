@@ -60,7 +60,8 @@ ol.obj .mv button{padding:1px 6px}
 .wt{display:flex;align-items:center;gap:6px;color:var(--muted);margin-top:3px}
 .wt input{flex:1}
 .pin{display:flex;gap:4px;align-items:center;margin-bottom:5px;flex-wrap:wrap}
-.pin select{max-width:130px}
+.pin select{max-width:84px}
+.pin select[data-f=type]{max-width:none}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
 .card-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .card-h h2{margin:0}
@@ -225,7 +226,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     <h2>Constraints</h2>
     <div id="pinsList"></div>
     <button class="add" id="addPin">+ Constraint</button>
-    <p class="hint">Force an object or box onto a layer, optionally at an exact spot. x and y are in cm from the front-left corner; leave them empty to let the optimizer pick. A pinned item keeps its L along the pallet length (tick ⟳ to turn it 90°).</p>
+    <p class="hint"><b>Place item</b>: force an object or box onto a layer, optionally at an exact spot. x and y are in cm from the front-left corner; leave them empty to let the optimizer pick. A pinned item keeps its L along the pallet length (tick ⟳ to turn it 90°). <b>Stackable</b>: the top layer must cover the same area as the bottom layer, so another pallet can go on top. Gaps up to twice the tolerance count as covered.</p>
   </section>
   <section data-s="tune">
     <button id="btnReset">Reset to defaults</button>
@@ -336,7 +337,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     const pins = (Array.isArray(c.pins) ? c.pins : []).map((q, i) => {
       let layer = q.layer === 'top' ? 'top' : q.layer === 'bottom' ? 'bottom' : String(Math.max(1, Math.round(+q.layer || 1)));
       if (layer === '1') layer = 'bottom';
-      return { id: String(q.id || 'p' + i), item: String(q.item || ''), layer, x: optNum(q.x), y: optNum(q.y), rot: !!q.rot };
+      return { id: String(q.id || 'p' + i), type: q.type === 'stackable' ? 'stackable' : 'place', item: String(q.item || ''), layer, x: optNum(q.x), y: optNum(q.y), rot: !!q.rot };
     });
     return {
       version: 1,
@@ -448,6 +449,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     }
     const pins = [];
     for (const p of cfg.pins || []) {
+      if (p.type === 'stackable') continue;
       const g = byKey.get(p.item);
       if (!g) { issues.push({ pin: p, reason: 'the item is switched off or missing' }); continue; }
       if (g.n <= 0) { issues.push({ pin: p, reason: `no ${g.name} left to pin` }); continue; }
@@ -458,6 +460,24 @@ input[type=checkbox][data-tip]{cursor:pointer}
       pins.push({ pin: p, group: g, dims, layer, x: nn(p.x), y: nn(p.y) });
     }
     return { groups, pins, issues };
+  }
+
+  function coverGap(L, W, bottom, top, grow) {
+    const g = grow || 0, r6 = v => Math.round(v * 1e6) / 1e6;
+    const grown = top.map(r => ({ x: r.x - g, y: r.y - g, w: r.w + 2 * g, h: r.h + 2 * g }));
+    const all = bottom.concat(grown);
+    const edges = (a, b, max) => [...new Set([0, max, ...all.flatMap(r => [r6(Math.min(max, Math.max(0, r[a]))), r6(Math.min(max, Math.max(0, r[a] + r[b])))])])].sort((p, q) => p - q);
+    const xs = edges('x', 'w', L), ys = edges('y', 'h', W);
+    const inside = (list, cx, cy) => list.some(r => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h);
+    let base = 0, missed = 0;
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+      const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+      if (!inside(bottom, cx, cy)) continue;
+      const a = (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]);
+      base += a;
+      if (!inside(grown, cx, cy)) missed += a;
+    }
+    return base > 0 ? missed / base : 0;
   }
 
   function fillLayer(L, W, H, order, rem, layerPins, free) {
@@ -581,6 +601,13 @@ input[type=checkbox][data-tip]{cursor:pointer}
       pinIssues.push({ pin: p.pin, reason: 'not enough height left on the pallet' });
       rem.set(p.group.key, rem.get(p.group.key) + 1);
     }
+    const stackPin = (cfg.pins || []).find(p => p.type === 'stackable');
+    let stackGap = 0;
+    if (stackPin && layers.length > 1) {
+      const rects = l => l.items.map(it => ({ x: it.x, y: it.y, w: it.l, h: it.w }));
+      stackGap = coverGap(L, W, rects(layers[0]), rects(layers[layers.length - 1]), cfg.stable ? +cfg.overhang || 0 : 0);
+      if (stackGap > 1e-6) pinIssues.push({ pin: stackPin, reason: `the top layer covers only ${Math.floor((1 - stackGap) * 1000) / 10} % of the bottom layer` });
+    }
 
     const placed = {};
     let usedVol = 0, padVol = 0;
@@ -593,7 +620,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
       const left = g.total - (placed[g.key] || 0);
       if (left > 0) unplaced.push({ key: g.key, kind: g.kind, name: g.name, count: left });
     }
-    return { L, W, maxH, strategy, layers, height: z, usedVol, padVol, placed, unplaced, pinIssues };
+    return { L, W, maxH, strategy, layers, height: z, usedVol, padVol, placed, unplaced, pinIssues, stackGap };
   }
 
   function metrics(cfg, plan, req) {
@@ -611,7 +638,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     const waste = tot > 0 ? Math.max(0, 1 - plan.usedVol / tot) : 0;
     const padding = tot > 0 ? plan.padVol / tot : 0;
     const pinIssues = plan.pinIssues.length;
-    return { waste, padding, boxes, types, capL, deficit, objectsUnplaced, pinIssues, height: plan.height, feasible: !objectsUnplaced && deficit < 1e-9 && !pinIssues };
+    return { waste, padding, boxes, types, capL, deficit, objectsUnplaced, pinIssues, stackGap: plan.stackGap || 0, height: plan.height, feasible: !objectsUnplaced && deficit < 1e-9 && !pinIssues };
   }
 
   function context(cfg) {
@@ -637,6 +664,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
   function compareMetrics(cfg, ctx, A, B) {
     if (A.objectsUnplaced !== B.objectsUnplaced) return A.objectsUnplaced - B.objectsUnplaced;
     if (A.pinIssues !== B.pinIssues) return A.pinIssues - B.pinIssues;
+    if (Math.abs(A.stackGap - B.stackGap) > 1e-9) return A.stackGap - B.stackGap;
     if (Math.abs(A.deficit - B.deficit) > 1e-9) return A.deficit - B.deficit;
     if (cfg.objectives.mode === 'weighted') {
       const d = weightedScore(cfg, ctx, A) - weightedScore(cfg, ctx, B);
@@ -663,7 +691,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     const types = cfg.boxes.filter(b => b.on && validDims(b));
     const palletVol = cfg.pallet.l * cfg.pallet.w * cfg.pallet.maxH;
     const pinCount = {};
-    for (const p of cfg.pins || []) if (p.item && p.item.startsWith('b:')) pinCount[p.item.slice(2)] = (pinCount[p.item.slice(2)] || 0) + 1;
+    for (const p of cfg.pins || []) if (p.type !== 'stackable' && p.item && p.item.startsWith('b:')) pinCount[p.item.slice(2)] = (pinCount[p.item.slice(2)] || 0) + 1;
     const lo = {}, hi = {};
     for (const t of types) {
       lo[t.id] = Math.max(Math.round(+t.min || 0), pinCount[t.id] || 0);
@@ -680,7 +708,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
       const c = clamp(raw), k = keyOf(c);
       if (cache.has(k)) return cache.get(k);
       let best = null;
-      for (const s of cfg.stable ? [...STRATEGIES, 'cover'] : STRATEGIES) {
+      for (const s of cfg.stable || cfg.pins.some(p => p.type === 'stackable') ? [...STRATEGIES, 'cover'] : STRATEGIES) {
         const plan = packLoad(cfg, c, s);
         const r = { counts: c, key: k, plan, m: metrics(cfg, plan, req) };
         if (!best || cmp(r, best) < 0) best = r;
@@ -753,7 +781,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
     return { best: alternatives[0], alternatives, evaluated: results.length, ms: now() - t0, req, ctx };
   }
 
-  G.Solver = { defaults, normalize, requirement, dimsOptions, MaxRects, supportFree, packLoad, metrics, context, compareMetrics, weightedScore, optimize, PALETTE, OBJECTIVE_IDS };
+  G.Solver = { defaults, normalize, requirement, dimsOptions, MaxRects, supportFree, coverGap, packLoad, metrics, context, compareMetrics, weightedScore, optimize, PALETTE, OBJECTIVE_IDS };
 })(globalThis);
 </script>
 <script>
@@ -918,7 +946,11 @@ input[type=checkbox][data-tip]{cursor:pointer}
     return opts.map(([v, t]) => `<option value="${v}" ${String(sel) === v ? 'selected' : ''}>${t}</option>`).join('');
   }
   function renderPins() {
-    $('#pinsList').innerHTML = state.pins.length ? state.pins.map((p, i) => `<div class="pin">
+    const typeSel = (p, i) => `<select data-l="pins" data-i="${i}" data-f="type">${[['place', 'Place'], ['stackable', 'Stackable']].map(([v, t]) => `<option value="${v}" ${p.type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    $('#pinsList').innerHTML = state.pins.length ? state.pins.map((p, i) => p.type === 'stackable' ? `<div class="pin">
+      ${typeSel(p, i)}<span class="hint" style="margin:0;flex:1">Top layer covers the same area as the bottom layer.</span>
+      <button class="x" data-del="pins" data-i="${i}" title="Delete">×</button></div>` : `<div class="pin">
+      ${typeSel(p, i)}
       <select data-l="pins" data-i="${i}" data-f="item">${itemOptions(p.item)}</select>
       <select data-l="pins" data-i="${i}" data-f="layer">${layerOptions(p.layer)}</select>
       <input type="number" step="any" min="0" placeholder="x" data-l="pins" data-i="${i}" data-f="x" value="${p.x ?? ''}" title="x (cm from the left edge)">
@@ -978,6 +1010,11 @@ input[type=checkbox][data-tip]{cursor:pointer}
         renderPins();
       }
       if (t.dataset.l === 'capacity') updateCapHint();
+      if (t.dataset.l === 'pins' && t.dataset.f === 'type') {
+        const p = state.pins[+t.dataset.i], first = state.objects[0] || state.boxes[0];
+        if (p.type === 'place' && !itemByKey(p.item) && first) p.item = (state.objects.includes(first) ? 'o:' : 'b:') + first.id;
+        renderPins();
+      }
       if (t.dataset.f === 'stable') $('#overhangIn').disabled = !t.checked;
       changed();
     } else if (t.dataset.f === 'name') {
@@ -1018,7 +1055,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
       renderObjectives(); changed();
     } else if (t.id === 'addPin') {
       const first = state.objects.find(o => o.on) || state.boxes.find(b => b.on);
-      state.pins.push({ id: uid(), item: first ? (state.objects.includes(first) ? 'o:' : 'b:') + first.id : '', layer: 'bottom', x: null, y: null, rot: false });
+      state.pins.push({ id: uid(), type: 'place', item: first ? (state.objects.includes(first) ? 'o:' : 'b:') + first.id : '', layer: 'bottom', x: null, y: null, rot: false });
       renderPins(); changed();
     } else if (t.id === 'btnReset') {
       if (!confirm('Reset every setting to the defaults?')) return;
@@ -1071,7 +1108,10 @@ input[type=checkbox][data-tip]{cursor:pointer}
     const warnings = [];
     for (const u of plan.unplaced) if (u.kind === 'object') warnings.push(`${u.count} × ${u.name} did not fit on the pallet.`);
     if (state.stable && plan.unplaced.some(u => u.kind === 'object')) warnings.push(`Stable stacking is on. If items do not fit, raise the overhang tolerance, allow more box sizes or give the optimizer more search time.`);
-    for (const p of plan.pinIssues) { const it = itemByKey(p.pin.item); warnings.push(`Constraint for ${it ? it.name : 'a deleted item'} not met: ${p.reason}.`); }
+    for (const p of plan.pinIssues) {
+      if (p.pin.type === 'stackable') { warnings.push(`Stackable constraint not met: ${p.reason}. Allow more box sizes, raise the tolerance or give the optimizer more search time.`); continue; }
+      const it = itemByKey(p.pin.item); warnings.push(`Constraint for ${it ? it.name : 'a deleted item'} not met: ${p.reason}.`);
+    }
     if (m.deficit > 1e-9) warnings.push(`Box capacity is ${fmt(m.capL, 1)} L, below what you need (${req.label}${req.liters ? ` = ${fmt(req.liters, 1)} L` : ''}). Allow more box sizes, raise max counts, or raise the max height.`);
     el.innerHTML = `
       <div class="kpis">
@@ -1087,7 +1127,7 @@ input[type=checkbox][data-tip]{cursor:pointer}
         ${rows.map(r => `<tr><td>${pick('boxes', r.i, r.b.color)}${esc(r.b.name)}</td><td>${fmt(r.b.l, 1)} × ${fmt(r.b.w, 1)} × ${fmt(r.b.h, 1)}</td><td class="n"><b>${r.n}</b></td><td class="n">${fmt(r.n * r.b.l * r.b.w * r.b.h / 1000, 1)} L</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No boxes needed.</td></tr>'}
         ${objRows.map(r => `<tr class="muted"><td>${pick('objects', r.i, r.o.color)}${esc(r.o.name)}</td><td>${fmt(r.o.l, 1)} × ${fmt(r.o.w, 1)} × ${fmt(r.o.h, 1)}</td><td class="n">${r.n}/${r.o.qty}</td><td class="n">object</td></tr>`).join('')}
       </table>
-      ${warnings.length ? `<ul class="warn">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : `<p class="okmsg">✓ Every object fits, all constraints hold and the capacity target is met.${state.stable ? ' No layer overhangs the one below.' : ''}</p>`}
+      ${warnings.length ? `<ul class="warn">${warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : `<p class="okmsg">✓ Every object fits, all constraints hold and the capacity target is met.${state.stable ? ' No layer overhangs the one below.' : ''}${state.pins.some(p => p.type === 'stackable') ? ' The top is as large as the bottom, so the pallet is stackable.' : ''}</p>`}
       <p class="hint">Ranked by ${state.objectives.order.filter(o => o.on).map((o, i) => `${i + 1}. ${OBJECTIVES[o.id].label.toLowerCase()}`).join(', ') || 'nothing (all objectives off)'}${state.objectives.mode === 'weighted' ? ' (weighted)' : ''}.</p>`;
   }
 
