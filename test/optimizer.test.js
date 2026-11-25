@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { optimize, requirement } from '../js/optimizer.js';
 import { defaultSetup, exampleSetup, EXAMPLES, volumeLiters } from '../js/model.js';
-import { setupWith, onlyItems, checkGeometry, checkSupport } from './helpers.js';
+import { setupWith, onlyItems, checkGeometry, checkSupport, checkBiggerBelow } from './helpers.js';
 
 const loose = { stable: false, support: 0.8, flatTop: false };
 const order = ids => ({ mode: 'strict', order: ids.map(id => ({ id, on: true, weight: 1 })) });
@@ -15,6 +15,7 @@ test('the default plan is feasible, stable and small', () => {
   assert.ok(best.metrics.boxes <= 6, `${best.metrics.boxes} boxes`);
   checkGeometry(best.plan);
   checkSupport(best.plan, setup.rules.support);
+  checkBiggerBelow(best.plan);
   assert.ok(best.plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
 });
 
@@ -140,6 +141,7 @@ for (const example of EXAMPLES) {
     const { best } = optimize(setup, { budgetMs: 1500 });
     assert.ok(best.metrics.feasible, JSON.stringify(best.metrics));
     checkGeometry(best.plan);
+    checkBiggerBelow(best.plan);
   });
 }
 
