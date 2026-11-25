@@ -124,6 +124,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .btn.add:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .btn.link { height: auto; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; }
 .btn.link:hover { background: none; text-decoration: underline; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 
 .segmented {
   display: inline-flex; flex: none; padding: 2px; gap: 2px;
@@ -355,6 +357,12 @@ input[type=range] { accent-color: var(--accent); }
 .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 canvas { display: block; max-width: 100%; }
 #sideView { margin: 0 auto; }
+.plan-bar {
+  position: sticky; bottom: 14px; z-index: 5; justify-self: center;
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 6px 6px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); box-shadow: var(--shadow-pop); font-size: 13px;
+}
 
 .layers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .layers.long { grid-template-columns: minmax(0, 1fr); }
@@ -412,7 +420,7 @@ canvas { display: block; max-width: 100%; }
 }
 @media print {
   body { background: #fff; }
-  .topbar, .setup, .toolbar, .hint, .option-select, .status, .toast, .tip { display: none !important; }
+  .topbar, .setup, .toolbar, .hint, .option-select, .status, .plan-bar, .toast, .tip { display: none !important; }
   .view3d { max-width: 460px; margin: 0 auto; }
   .layout { display: block; }
   .plan { display: block !important; padding: 0; }

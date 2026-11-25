@@ -20,7 +20,7 @@ Open **Examples** in the app to start from one of these.
 1. **Space**: pick a pallet, a container or a van, or type a size. Switch between cm and inches.
 2. **Items**: list what you must load, with sizes and quantities.
 3. **Boxes**: list the box sizes you can get and how much box space you need. The optimizer picks how many of each. Choose *as many as fit* to fill the space.
-4. **Rules** (optional): stable stacking, a flat top and fixed positions.
+4. **Rules** (optional): stable stacking, bigger items below, a flat top and fixed positions.
 5. **Priorities** (optional): fewest boxes, least empty space, fewest box sizes or least padding.
 
 The plan updates as you type. Use **⋯** on a row for more options: keep upright, nothing on top, min and max counts, duplicate and delete. Every delete can be undone.
@@ -28,10 +28,11 @@ The plan updates as you type. Use **⋯** on a row for more options: keep uprigh
 ## Features
 
 - **Stable stacking**: each item rests on at least 80 % of its base. You can change the share.
+- **Bigger items below**: nothing rests on a smaller item or box. Size is volume. On by default.
 - **Flat top**: the top layer covers the bottom layer, so another pallet can go on top.
 - **Nothing on top**: keeps fragile items free of load.
 - **Fixed positions**: put an item on a given layer, and at an exact spot if you like.
-- **Results**: boxes to get, fill rate and height, a 3D view, a side view and true-scale layer plans. Other good options are one click away.
+- **Results**: boxes to get, fill rate and height, a 3D view, a side view and true-scale layer plans. Press **Another layout** at the bottom to step through other good plans.
 - **Export**: image (PNG), packing list (CSV), print or PDF. Save and open setups as JSON files.
 - Metric or imperial units, light or dark mode, and a layout that works on phones.
 
@@ -65,7 +66,7 @@ The site goes live at <https://avenix.github.io/pallet-planner/>. You can also r
 
 ## How it works
 
-The load is built in horizontal layers, from the bottom up. For each layer, the packer tries every useful height. It fills the footprint with a rectangle packer (MaxRects) and stacks identical items. Items shorter than their layer get padding, so the next layer rests flat. With stable stacking on, each item must rest on enough of the layer below.
+The load is built in horizontal layers, from the bottom up. For each layer, the packer tries every useful height. It fills the footprint with a rectangle packer (MaxRects) and stacks identical items. Items shorter than their layer get padding, so the next layer rests flat. With stable stacking on, each item must rest on enough of the layer below. With bigger items below on, a unit never rests on a smaller one, so big things go low.
 
 The optimizer searches over the number of boxes of each size. It keeps the best plans by your priorities. It runs in a Web Worker, so the page stays responsive.
 

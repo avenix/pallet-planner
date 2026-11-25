@@ -5,12 +5,24 @@ import { drawLayerPlan } from './drawings.js';
 
 const count = (n, one, many) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
+let state = null;
+
+function renderLayoutBar() {
+  const current = state?.current;
+  $('#layoutBar').hidden = !current;
+  if (!current) return;
+  const { alternatives } = state.result;
+  $('#nextLayoutBtn').disabled = alternatives.length < 2 || $('#plan').hasAttribute('data-stale');
+  $('#layoutCount').textContent = `Option ${alternatives.indexOf(current) + 1} of ${alternatives.length}`;
+}
+
 export function setStatus({ busy = false, text = '', progress = '', error = false }) {
   const el = $('#status');
   el.classList.toggle('error', error);
   el.innerHTML = `${busy ? '<span class="spinner" aria-hidden="true"></span>' : ''}<span>${esc(text)}</span>`
     + `${progress ? `<span class="progress" aria-hidden="true">${esc(progress)}</span>` : ''}`;
   $('#plan').toggleAttribute('data-stale', busy);
+  renderLayoutBar();
 }
 
 export function setProgress(text) {
@@ -76,6 +88,7 @@ function kpi(label, value, sub) {
 export function renderSummary(app) {
   const body = $('#summaryBody'), select = $('#optionSelect');
   const { setup, result, current } = app;
+  renderLayoutBar();
   if (!current) {
     select.hidden = true;
     body.innerHTML = '<p class="empty">Working out the first plan…</p>';
@@ -139,7 +152,12 @@ export function renderLayers(app) {
 }
 
 export function initResults(app, { onOptionChange, onHighlight }) {
+  state = app;
   $('#optionSelect').addEventListener('change', event => onOptionChange(Number(event.target.value)));
+  $('#nextLayoutBtn').addEventListener('click', () => {
+    const { alternatives } = app.result;
+    onOptionChange((alternatives.indexOf(app.current) + 1) % alternatives.length);
+  });
   $('#layers').addEventListener('click', event => {
     const layer = event.target.closest('.layer');
     if (!layer) return;

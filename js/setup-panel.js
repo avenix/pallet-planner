@@ -184,6 +184,7 @@ function renderRules() {
     ${switchLine('rules.stable', rules.stable, 'Stable stacking', 'Items on upper layers must rest on the items below them.')}
     <div class="inline-field indent">Min support ${field('rules.support', 'percent', { label: 'Min support in percent', disabled: !rules.stable })} %
       ${info('Share of each item’s base that must rest on the layer below, from 50 to 100 %.')}</div>
+    ${switchLine('rules.biggerBelow', rules.biggerBelow, 'Bigger items below', 'Nothing rests on an item or box smaller than itself. Size is volume.')}
     ${switchLine('rules.flatTop', rules.flatTop, 'Flat top', 'The top layer covers at least 90 % of the bottom layer, so another load can go on top.')}
     <div class="subhead">Fixed positions
       ${info(`Put an item on a given layer. x and y are in ${lengthUnit(units)}, measured from the front-left corner. Leave them blank to let the optimizer choose.`)}</div>
@@ -262,6 +263,7 @@ function refreshMeta() {
     boxes: goalText(setup),
     rules: [
       setup.rules.stable ? `stable ${formatNumber(setup.rules.support * 100, 1)} %` : 'free stacking',
+      setup.rules.biggerBelow && 'bigger below',
       setup.rules.flatTop && 'flat top',
       setup.pins.length && `${setup.pins.length} fixed`,
     ].filter(Boolean).join(' · '),
