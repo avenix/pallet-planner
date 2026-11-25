@@ -35,10 +35,26 @@ test('fewest sizes first uses a single size', () => {
 test('fewest sizes first stays small with stable stacking', () => {
   const setup = setupWith({ priorities: order(['types', 'boxes', 'waste', 'padding']) });
   const { best } = optimize(setup, { budgetMs: 1000 });
+  const largest = Math.max(...setup.boxes.map(volumeLiters));
   assert.ok(best.metrics.feasible, JSON.stringify(best.metrics));
   assert.equal(best.metrics.types, 1);
-  assert.ok(best.metrics.boxes <= 6, `${best.metrics.boxes} boxes`);
+  assert.equal(best.metrics.boxes, Math.ceil(requirement(setup).liters / largest - 1e-9));
+  checkGeometry(best.plan);
   checkSupport(best.plan, setup.rules.support);
+});
+
+test('items keep their place when the boxes cannot all fit', () => {
+  const setup = setupWith({
+    space: { l: 120, w: 80, h: 60, base: 14.4 },
+    items: onlyItems(['bike']),
+    pins: [],
+    boxes: defaultSetup().boxes.map(b => ({ ...b, on: b.id === 'obiL' })),
+    goal: { kind: 'box', amount: 2, box: 'obiL' },
+  });
+  const { best } = optimize(setup, { budgetMs: 300 });
+  assert.equal(best.metrics.itemsUnplaced, 0);
+  assert.ok(best.metrics.deficit > 0);
+  assert.equal(best.metrics.feasible, false);
 });
 
 test('switched-off box sizes are never used', () => {
