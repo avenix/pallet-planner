@@ -66,12 +66,27 @@ function compareFits(a, b) {
   return compare(a.short, b.short) || compare(a.long, b.long) || compare(a.free.y, b.free.y) || a.free.x - b.free.x;
 }
 
-function* corners(free, l, w) {
+function covered(rects, i) {
+  const a = rects[i];
+  for (let j = 0; j < rects.length; j++) if (j !== i && contains(rects[j], a) && (!contains(a, rects[j]) || j < i)) return true;
+  return false;
+}
+
+function corners(free, l, w) {
   const right = free.x + free.l - l, back = free.y + free.w - w;
-  yield [free.x, free.y];
-  if (right > free.x + EPS) yield [right, free.y];
-  if (back > free.y + EPS) yield [free.x, back];
-  if (right > free.x + EPS && back > free.y + EPS) yield [right, back];
+  const list = [[free.x, free.y]];
+  if (right > free.x + EPS) list.push([right, free.y]);
+  if (back > free.y + EPS) list.push([free.x, back]);
+  if (right > free.x + EPS && back > free.y + EPS) list.push([right, back]);
+  return list;
+}
+
+function atCorner(fit, l, w, accept) {
+  for (const [x, y] of corners(fit.free, l, w)) {
+    const rect = { x, y, l, w };
+    if (accept(rect)) return { ...rect, fit: fit.short };
+  }
+  return null;
 }
 
 export class FreeSpace {
@@ -90,20 +105,18 @@ export class FreeSpace {
   }
 
   find(l, w, accept) {
-    if (!accept) {
-      let best = null;
-      for (const free of this.rects) {
-        const fit = fitIn(free, l, w);
-        if (fit && (!best || compareFits(fit, best) < 0)) best = fit;
-      }
-      return best && { x: best.free.x, y: best.free.y, l, w, fit: best.short };
+    let best = null;
+    for (const free of this.rects) {
+      const fit = fitIn(free, l, w);
+      if (fit && (!best || compareFits(fit, best) < 0)) best = fit;
     }
-    const fits = this.rects.map(free => fitIn(free, l, w)).filter(Boolean).sort(compareFits);
-    for (const fit of fits) {
-      for (const [x, y] of corners(fit.free, l, w)) {
-        const rect = { x, y, l, w };
-        if (accept(rect)) return { ...rect, fit: fit.short };
-      }
+    if (!best || !accept) return best && { x: best.free.x, y: best.free.y, l, w, fit: best.short };
+    const first = atCorner(best, l, w, accept);
+    if (first) return first;
+    const rest = this.rects.filter(free => free !== best.free).map(free => fitIn(free, l, w)).filter(Boolean).sort(compareFits);
+    for (const fit of rest) {
+      const rect = atCorner(fit, l, w, accept);
+      if (rect) return rect;
     }
     return null;
   }
@@ -140,14 +153,16 @@ export class FreeSpace {
   }
 
   place(rect) {
-    const next = [];
+    const next = [], split = [];
     for (const free of this.rects) {
       if (!intersects(rect, free)) { next.push(free); continue; }
+      const start = next.length;
       if (rect.x > free.x + EPS) next.push({ x: free.x, y: free.y, l: rect.x - free.x, w: free.w });
       if (rect.x + rect.l < free.x + free.l - EPS) next.push({ x: rect.x + rect.l, y: free.y, l: free.x + free.l - rect.x - rect.l, w: free.w });
       if (rect.y > free.y + EPS) next.push({ x: free.x, y: free.y, l: free.l, w: rect.y - free.y });
       if (rect.y + rect.w < free.y + free.w - EPS) next.push({ x: free.x, y: rect.y + rect.w, l: free.l, w: free.y + free.w - rect.y - rect.w });
+      for (let i = start; i < next.length; i++) split[i] = true;
     }
-    this.rects = next.filter((a, i) => !next.some((b, j) => j !== i && contains(b, a) && (!contains(a, b) || j < i)));
+    this.rects = next.filter((_, i) => !split[i] || !covered(next, i));
   }
 }

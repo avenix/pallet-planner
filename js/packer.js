@@ -111,12 +111,13 @@ function fillLayer(context, height, layerPins, variant) {
       for (const o of candidates) {
         const stack = group.noStack ? 1 : Math.min(left, Math.max(1, Math.floor((height + EPS) / o.h)));
         const padShare = (height - stack * o.h) / height;
-        const rect = locate(o.l, o.w);
-        if (!rect) continue;
         const rank = variant === 'flat' ? o.h : 0;
-        const better = !best || rank < best.rank - EPS || (Math.abs(rank - best.rank) <= EPS && (padShare < best.padShare - 1e-9
-          || (Math.abs(padShare - best.padShare) <= 1e-9 && rect.fit < best.rect.fit - EPS)));
-        if (better) best = { o, stack, padShare, rect, rank };
+        const sameRank = best && Math.abs(rank - best.rank) <= EPS;
+        const ahead = !best || rank < best.rank - EPS || (sameRank && padShare < best.padShare - 1e-9);
+        const tied = !ahead && sameRank && Math.abs(padShare - best.padShare) <= 1e-9;
+        if (!ahead && !tied) continue;
+        const rect = locate(o.l, o.w);
+        if (rect && (ahead || rect.fit < best.rect.fit - EPS)) best = { o, stack, padShare, rect, rank };
       }
       return best;
     };
