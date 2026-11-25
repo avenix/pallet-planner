@@ -6,8 +6,12 @@ const MULTI_STACK_BELOW = 30;
 const MAX_LAYERS = 500;
 const PENALTY = { pinFailure: 1e12, unsupportedTop: 1e10, strandedUnit: 1e9 };
 const FILL_VARIANTS = ['fit', 'keep'];
+const SIZE_TOLERANCE = 1e-6;
+const SMALLER = 'it would rest on something smaller';
 
 const footprint = it => ({ x: it.x, y: it.y, l: it.l, w: it.w });
+const volumeOf = it => it.l * it.w * it.h;
+const smallerThan = (a, b) => a < b * (1 - SIZE_TOLERANCE);
 const pinIssue = (pin, reason) => ({ type: 'pin', pinId: pin.id, key: pin.item, reason });
 
 function makeGroup(key, kind, source, count) {
@@ -41,20 +45,22 @@ function takenReason(group) {
   return group.total === 1 ? 'a later fixed position already uses it' : `later fixed positions already use all ${group.total}`;
 }
 
-function pinProblem(pin, group, maxHeight, skipped) {
+function pinProblem(pin, group, layer, maxHeight, skipped, canCarry) {
   if (skipped.has(pin.id)) return skipped.get(pin.id);
   if (!group) return 'the item is off or missing';
   if (group.count <= 0) return takenReason(group);
   if (group.h > maxHeight + EPS) return 'it is taller than the space';
+  if (layer !== 1 && !canCarry(group)) return SMALLER;
   return null;
 }
 
-function collectPins(setup, groups, maxHeight, skipped) {
+function collectPins(setup, groups, maxHeight, skipped, canCarry) {
   const byKey = new Map(groups.map(g => [g.key, g]));
   const pins = [], issues = [], contested = new Set();
   for (const pin of setup.pins.toReversed()) {
     const group = byKey.get(pin.item);
-    const problem = pinProblem(pin, group, maxHeight, skipped);
+    const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
+    const problem = pinProblem(pin, group, layer, maxHeight, skipped, canCarry);
     if (problem) {
       if (group && !skipped.has(pin.id) && group.count <= 0) contested.add(group.key);
       issues.unshift(pinIssue(pin, problem));
@@ -62,43 +68,64 @@ function collectPins(setup, groups, maxHeight, skipped) {
     }
     group.count -= 1;
     const dims = pin.rotate ? { l: group.w, w: group.l, h: group.h } : { l: group.l, w: group.w, h: group.h };
-    const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
     pins.unshift({ pin, group, dims, layer, reason: null });
   }
   return { pins, issues, contested };
 }
 
-function surface(length, width, blocked, supports, minSupport) {
+function surface(length, width, blocked, below, rules) {
   const space = new FreeSpace(length, width);
   for (const rect of blocked) space.place(rect);
-  const accept = supports ? rect => supportRatio(rect, supports) >= minSupport - EPS : null;
-  const locate = (l, w) => space.find(l, w, accept) || (accept ? space.findAnchored(l, w, alignedPositions(supports, l, w), accept) : null);
-  return { space, accept, locate };
+  const solid = below ? below.filter(it => !it.noStack) : [];
+  const supports = rules.stable && below ? solid.map(footprint) : null;
+  const supported = supports && (rect => supportRatio(rect, supports) >= rules.support - EPS);
+  const tests = new Map();
+  const testsFor = volume => {
+    if (!tests.has(volume)) {
+      const smaller = new Set(rules.biggerBelow ? solid.filter(it => smallerThan(volumeOf(it), volume)) : []);
+      const avoid = [...smaller].map(footprint);
+      const clear = avoid.length ? rect => avoid.every(s => overlapArea(rect, s) <= EPS) : null;
+      const accept = supported && clear ? rect => supported(rect) && clear(rect) : supported || clear;
+      tests.set(volume, { accept, clear, anchors: solid.filter(it => !smaller.has(it)).map(footprint) });
+    }
+    return tests.get(volume);
+  };
+  const locate = (l, w, volume) => {
+    const { accept, anchors } = testsFor(volume);
+    return space.find(l, w, accept) || (accept ? space.findAnchored(l, w, alignedPositions(anchors, l, w), accept) : null);
+  };
+  return { space, supported, testsFor, locate };
 }
 
-function placePin({ space, accept, locate }, entry, height) {
+function placePin(target, entry, height) {
+  const { space, supported, testsFor, locate } = target;
   const { l, w, h } = entry.dims;
   const { x, y } = entry.pin;
+  const volume = entry.group.volume;
   if (h > height + EPS) return { reason: 'it is taller than the layer' };
+  const { accept, clear } = testsFor(volume);
   if (x === null && y === null) {
-    const rect = locate(l, w);
+    const rect = locate(l, w, volume);
     if (rect) return { rect };
-    return { reason: accept && space.find(l, w) ? 'not enough support below' : 'no room left on that layer' };
+    if (!space.find(l, w)) return { reason: 'no room left on that layer' };
+    return { reason: clear && (locate(l, w, 0) || !space.find(l, w, clear)) ? SMALLER : 'not enough support below' };
   }
   if (x !== null && y !== null) {
     const rect = { x, y, l, w };
     if (!space.inside(rect)) return { reason: 'that spot is outside the space' };
     if (!space.fits(rect)) return { reason: 'that spot is taken' };
-    if (accept && !accept(rect)) return { reason: 'not enough support there' };
+    if (supported && !supported(rect)) return { reason: 'not enough support there' };
+    if (clear && !clear(rect)) return { reason: SMALLER };
     return { rect };
   }
   const rect = space.findAt(x, y, l, w, accept || undefined);
-  return rect ? { rect } : { reason: 'no room along that line' };
+  if (rect) return { rect };
+  return { reason: clear && space.findAt(x, y, l, w, supported || undefined) ? SMALLER : 'no room along that line' };
 }
 
 function fillLayer(context, height, layerPins, variant) {
   const { order, remaining } = context;
-  const target = surface(context.length, context.width, context.blocked, context.supports, context.minSupport);
+  const target = surface(context.length, context.width, context.blocked, context.below, context.rules);
   const { space, locate } = target;
   const items = [], used = new Map(), pinFailures = [], pinPlaced = [];
   let useful = 0;
@@ -132,7 +159,7 @@ function fillLayer(context, height, layerPins, variant) {
         const ahead = !best || rank < best.rank - EPS || (sameRank && padShare < best.padShare - 1e-9);
         const tied = !ahead && sameRank && Math.abs(padShare - best.padShare) <= 1e-9;
         if (!ahead && !tied) continue;
-        const rect = locate(o.l, o.w);
+        const rect = locate(o.l, o.w, group.volume);
         if (rect && (ahead || rect.fit < best.rect.fit - EPS)) best = { o, stack, padShare, rect, rank };
       }
       return best;
@@ -167,9 +194,11 @@ function settlePadding(layers, flatTop) {
 function pack(setup, boxCounts, strategy, skipped) {
   const length = +setup.space.l, width = +setup.space.w, maxHeight = +setup.space.h;
   const footArea = length * width;
-  const { stable, support: minSupport, flatTop } = setup.rules;
+  const { stable, support: minSupport, flatTop, biggerBelow } = setup.rules;
+  const rules = { stable, support: minSupport, biggerBelow };
   const groups = collectGroups(setup, boxCounts);
-  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped);
+  const canCarry = group => !(stable && biggerBelow) || groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
+  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped, canCarry);
   const firstKind = strategy === 'base' ? 'box' : 'item';
   const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
@@ -177,22 +206,23 @@ function pack(setup, boxCounts, strategy, skipped) {
   const topPins = pins.filter(p => p.layer === 'top');
   const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
   const variants = stable && topPins.length ? [...FILL_VARIANTS, 'flat'] : FILL_VARIANTS;
+  const checksTop = (stable || biggerBelow) && topPins.length > 0;
   const layers = [], settled = new Set(), blocked = [], failed = new Map();
   let z = 0;
   const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
 
   const stranded = (result, roomAfter) => {
+    const cap = stable && biggerBelow ? Math.max(0, ...result.items.filter(it => !it.noStack).map(volumeOf)) : Infinity;
     let count = 0;
     for (const g of groups) {
       const left = (remaining.get(g.key) || 0) - (result.used.get(g.key) || 0);
-      if (left > 0 && g.minHeight > roomAfter + EPS) count += left;
+      if (left > 0 && (g.minHeight > roomAfter + EPS || smallerThan(cap, g.volume))) count += left;
     }
     return count;
   };
 
   const carriesTopPins = items => {
-    const supports = items.filter(it => !it.noStack).map(footprint);
-    const target = surface(length, width, [...blocked, ...items.filter(it => it.noStack).map(footprint)], supports, minSupport);
+    const target = surface(length, width, [...blocked, ...items.filter(it => it.noStack).map(footprint)], items, rules);
     return topPins.every(entry => {
       const result = placePin(target, entry, Infinity);
       if (result.reason) return false;
@@ -202,9 +232,7 @@ function pack(setup, boxCounts, strategy, skipped) {
   };
 
   const chooseLayer = (layerPins, room, last) => {
-    const below = layers.at(-1)?.items;
-    const supports = stable && below ? below.filter(it => !it.noStack).map(footprint) : null;
-    const context = { length, width, order, remaining, supports, minSupport, blocked };
+    const context = { length, width, order, remaining, below: layers.at(-1)?.items, rules, blocked };
     const minHeight = layerPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
     const heights = new Set(minHeight > 0 ? [minHeight] : []);
     for (const g of groups) {
@@ -226,7 +254,7 @@ function pack(setup, boxCounts, strategy, skipped) {
         let penalty = result.pinFailures.length * PENALTY.pinFailure;
         if (!last) {
           penalty += stranded(result, maxHeight - z - height) * PENALTY.strandedUnit;
-          if (stable && topPins.length) {
+          if (checksTop) {
             if (carriesTopPins(result.items)) carried = true;
             else penalty += PENALTY.unsupportedTop;
           }

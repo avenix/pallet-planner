@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { normalizeSetup, defaultSetup } from '../js/model.js';
-import { supportRatio } from '../js/geometry.js';
+import { supportRatio, overlapArea } from '../js/geometry.js';
 
 export const setupWith = patch => normalizeSetup({ ...defaultSetup(), ...patch });
 
@@ -52,6 +52,19 @@ export function checkNothingAbove(plan) {
           const dy = Math.min(it.y + it.w, fragile.y + fragile.w) - Math.max(it.y, fragile.y);
           assert.ok(dx <= 1e-6 || dy <= 1e-6, `${it.name} sits on top of ${fragile.name}`);
         }
+      }
+    }
+  }
+}
+
+const volumeOf = it => it.l * it.w * it.h;
+
+export function checkBiggerBelow(plan) {
+  for (let k = 1; k < plan.layers.length; k++) {
+    for (const up of plan.layers[k].items) {
+      for (const down of plan.layers[k - 1].items) {
+        if (overlapArea(footprint(up), footprint(down)) <= 1e-6) continue;
+        assert.ok(volumeOf(up) <= volumeOf(down) * (1 + 1e-6), `${up.name} on layer ${k + 1} rests on the smaller ${down.name}`);
       }
     }
   }

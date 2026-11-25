@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { packLoad } from '../js/packer.js';
 import { defaultSetup } from '../js/model.js';
-import { setupWith, onlyItems, checkGeometry, checkSupport, checkNothingAbove } from './helpers.js';
+import { setupWith, onlyItems, checkGeometry, checkSupport, checkNothingAbove, checkBiggerBelow } from './helpers.js';
 
 const bikeOnTop = { id: 'top', item: 'i:bike', layer: 'top', x: null, y: null, rotate: false };
 const bikeAtBottom = { id: 'bottom', item: 'i:bike', layer: 'bottom', x: null, y: null, rotate: false };
@@ -176,4 +176,56 @@ test('extra fixed positions for a counted item name how many are taken', () => {
   const pins = ['a', 'b', 'c'].map(id => ({ id, item: 'i:luggage', layer: 'bottom', x: null, y: null, rotate: false }));
   const plan = packLoad(setupWith({ goal: noGoal, items, pins }), {});
   assert.deepEqual(plan.issues.map(i => [i.pinId, i.reason]), [['a', 'later fixed positions already use all 2']]);
+});
+
+test('a bike fixed on top never rests on smaller items', () => {
+  const setup = setupWith({ pins: [bikeOnTop] });
+  for (const strategy of ['dense', 'bulk', 'cover', 'base']) {
+    const plan = packLoad(setup, { obiL: 2 }, strategy);
+    checkBiggerBelow(plan);
+    assert.equal(plan.placed['i:bike'], 1, strategy);
+    assert.match(plan.issues.find(i => i.pinId === 'top').reason, /smaller/, strategy);
+    checkGeometry(plan);
+    checkSupport(plan, 0.8);
+  }
+});
+
+test('nothing rests on a smaller item or box', () => {
+  for (const counts of [{ obiL: 2 }, { std: 6 }, { std: 2, obiM: 2, small: 8 }, { compact: 3, obiL: 1, small: 4 }]) {
+    for (const strategy of ['dense', 'bulk', 'cover', 'base']) {
+      for (const stable of [true, false]) {
+        const plan = packLoad(setupWith({ pins: [], rules: withRules({ stable }) }), counts, strategy);
+        checkGeometry(plan);
+        checkBiggerBelow(plan);
+        if (stable) checkSupport(plan, 0.8);
+      }
+    }
+  }
+});
+
+test('a fixed spot on a smaller item is refused', () => {
+  const pins = [
+    { id: 'a', item: 'i:vacuum', layer: 'bottom', x: 0, y: 0, rotate: false },
+    { id: 'b', item: 'i:screen', layer: 2, x: 0, y: 0, rotate: false },
+  ];
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['screen', 'vacuum']), pins, rules: withRules({ stable: false }) }), {});
+  assert.match(plan.issues.find(i => i.pinId === 'b').reason, /smaller/);
+  assert.equal(plan.placed['i:screen'], 1);
+});
+
+test('a fixed position with nothing big enough below gives way to an earlier one', () => {
+  const plan = packLoad(setupWith({ pins: [bikeAtBottom, bikeOnTop] }), { std: 6 });
+  assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
+  assert.deepEqual(plan.issues.map(i => [i.pinId, i.reason]), [['top', 'it would rest on something smaller']]);
+});
+
+test('a failed box pin keeps the flatter plan', () => {
+  const setup = setupWith({
+    goal: noGoal,
+    items: onlyItems([]),
+    pins: [{ id: 'a', item: 'b:std', layer: 'top', x: 200, y: 0, rotate: false }],
+    rules: withRules({ stable: false, flatTop: true, biggerBelow: false }),
+  });
+  const plan = packLoad(setup, { std: 2, compact: 2, obiL: 2 });
+  assert.ok(plan.flatTopShortfall < 0.5, String(plan.flatTopShortfall));
 });
