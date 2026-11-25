@@ -32,6 +32,15 @@ test('fewest sizes first uses a single size', () => {
   assert.equal(best.metrics.types, 1);
 });
 
+test('fewest sizes first stays small with stable stacking', () => {
+  const setup = setupWith({ priorities: order(['types', 'boxes', 'waste', 'padding']) });
+  const { best } = optimize(setup, { budgetMs: 1000 });
+  assert.ok(best.metrics.feasible, JSON.stringify(best.metrics));
+  assert.equal(best.metrics.types, 1);
+  assert.ok(best.metrics.boxes <= 6, `${best.metrics.boxes} boxes`);
+  checkSupport(best.plan, setup.rules.support);
+});
+
 test('switched-off box sizes are never used', () => {
   const setup = setupWith({ boxes: defaultSetup().boxes.map(b => ({ ...b, on: b.id === 'compact' })) });
   const { best } = optimize(setup, { budgetMs: 600 });

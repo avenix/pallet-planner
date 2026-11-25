@@ -70,6 +70,17 @@ test('stable stacking keeps the min support for every strategy', () => {
   }
 });
 
+test('two OBI Large boxes carry the bike on top for every strategy', () => {
+  const setup = setupWith({});
+  for (const strategy of ['dense', 'bulk', 'cover', 'base']) {
+    const plan = packLoad(setup, { obiL: 2 }, strategy);
+    assert.deepEqual(plan.issues, [], strategy);
+    assert.ok(plan.layers.at(-1).items.some(i => i.key === 'i:bike' && i.pinned), strategy);
+    checkGeometry(plan);
+    checkSupport(plan, setup.rules.support);
+  }
+});
+
 test('boxes with a zero count are never placed', () => {
   const plan = packLoad(setupWith({}), {});
   assert.ok(plan.layers.every(l => l.items.every(i => i.kind === 'item')));

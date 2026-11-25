@@ -5,6 +5,7 @@ const FLAT_TOP_COVERAGE = 0.9;
 const MULTI_STACK_BELOW = 30;
 const MAX_LAYERS = 500;
 const PENALTY = { pinFailure: 1e12, unsupportedTop: 1e10, strandedUnit: 1e9 };
+const FILL_VARIANTS = ['fit', 'keep'];
 
 const footprint = it => ({ x: it.x, y: it.y, l: it.l, w: it.w });
 const pinIssue = (pin, reason) => ({ type: 'pin', pinId: pin.id, key: pin.item, reason });
@@ -79,7 +80,7 @@ function placePin({ space, accept, locate }, entry, height) {
   return rect ? { rect } : { reason: 'no room along that line' };
 }
 
-function fillLayer(context, height, layerPins, keepOrientation) {
+function fillLayer(context, height, layerPins, variant) {
   const { order, remaining } = context;
   const target = surface(context.length, context.width, context.blocked, context.supports, context.minSupport);
   const { space, locate } = target;
@@ -112,9 +113,10 @@ function fillLayer(context, height, layerPins, keepOrientation) {
         const padShare = (height - stack * o.h) / height;
         const rect = locate(o.l, o.w);
         if (!rect) continue;
-        const better = !best || padShare < best.padShare - 1e-9
-          || (Math.abs(padShare - best.padShare) <= 1e-9 && rect.fit < best.rect.fit - EPS);
-        if (better) best = { o, stack, padShare, rect };
+        const rank = variant === 'flat' ? o.h : 0;
+        const better = !best || rank < best.rank - EPS || (Math.abs(rank - best.rank) <= EPS && (padShare < best.padShare - 1e-9
+          || (Math.abs(padShare - best.padShare) <= 1e-9 && rect.fit < best.rect.fit - EPS)));
+        if (better) best = { o, stack, padShare, rect, rank };
       }
       return best;
     };
@@ -122,7 +124,7 @@ function fillLayer(context, height, layerPins, keepOrientation) {
     while (left > 0 && options.length) {
       const best = (kept && choose([kept])) || choose(options);
       if (!best) break;
-      if (keepOrientation) kept = best.o;
+      if (variant === 'keep') kept = best.o;
       space.place(best.rect);
       add(group, best.rect, best.o, best.stack, false);
       left -= best.stack;
@@ -157,6 +159,7 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
   const numbered = pins.filter(p => p.layer !== 'top');
   const topPins = pins.filter(p => p.layer === 'top');
   const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
+  const variants = stable && topPins.length ? [...FILL_VARIANTS, 'flat'] : FILL_VARIANTS;
   const layers = [], settled = new Set(), blocked = [];
   let z = 0;
   const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
@@ -197,8 +200,8 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
     let best = null;
     for (const height of heights) {
       if (height < minHeight - EPS || height > room + EPS) continue;
-      for (const keepOrientation of [false, true]) {
-        const result = fillLayer(context, height, layerPins, keepOrientation);
+      for (const variant of variants) {
+        const result = fillLayer(context, height, layerPins, variant);
         for (const { entry, reason } of result.pinFailures) entry.reason = reason;
         if (!result.items.length) continue;
         let penalty = result.pinFailures.length * PENALTY.pinFailure;
