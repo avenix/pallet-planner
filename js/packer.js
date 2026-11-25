@@ -36,18 +36,30 @@ function collectGroups(setup, boxCounts) {
   return groups;
 }
 
-function collectPins(setup, groups, maxHeight) {
+function takenReason(group) {
+  if (!group.total) return `no ${group.name} left to fix`;
+  return group.total === 1 ? 'a later fixed position already uses it' : `later fixed positions already use all ${group.total}`;
+}
+
+function pinProblem(pin, group, maxHeight, skipped) {
+  if (skipped.has(pin.id)) return skipped.get(pin.id);
+  if (!group) return 'the item is off or missing';
+  if (group.count <= 0) return takenReason(group);
+  if (group.h > maxHeight + EPS) return 'it is taller than the space';
+  return null;
+}
+
+function collectPins(setup, groups, maxHeight, skipped) {
   const byKey = new Map(groups.map(g => [g.key, g]));
   const pins = [], issues = [];
-  for (const pin of setup.pins) {
+  for (const pin of setup.pins.toReversed()) {
     const group = byKey.get(pin.item);
-    if (!group) { issues.push(pinIssue(pin, 'the item is off or missing')); continue; }
-    if (group.count <= 0) { issues.push(pinIssue(pin, `no ${group.name} left to fix`)); continue; }
-    if (group.h > maxHeight + EPS) { issues.push(pinIssue(pin, 'it is taller than the space')); continue; }
+    const problem = pinProblem(pin, group, maxHeight, skipped);
+    if (problem) { issues.unshift(pinIssue(pin, problem)); continue; }
     group.count -= 1;
     const dims = pin.rotate ? { l: group.w, w: group.l, h: group.h } : { l: group.l, w: group.w, h: group.h };
     const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
-    pins.push({ pin, group, dims, layer, reason: null });
+    pins.unshift({ pin, group, dims, layer, reason: null });
   }
   return { pins, issues };
 }
@@ -148,12 +160,12 @@ function settlePadding(layers, flatTop) {
   }
 }
 
-export function packLoad(setup, boxCounts, strategy = 'dense') {
+function pack(setup, boxCounts, strategy, skipped) {
   const length = +setup.space.l, width = +setup.space.w, maxHeight = +setup.space.h;
   const footArea = length * width;
   const { stable, support: minSupport, flatTop } = setup.rules;
   const groups = collectGroups(setup, boxCounts);
-  const { pins, issues } = collectPins(setup, groups, maxHeight);
+  const { pins, issues } = collectPins(setup, groups, maxHeight, skipped);
   const firstKind = strategy === 'base' ? 'box' : 'item';
   const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
@@ -161,7 +173,7 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
   const topPins = pins.filter(p => p.layer === 'top');
   const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
   const variants = stable && topPins.length ? [...FILL_VARIANTS, 'flat'] : FILL_VARIANTS;
-  const layers = [], settled = new Set(), blocked = [];
+  const layers = [], settled = new Set(), blocked = [], failed = new Map();
   let z = 0;
   const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
 
@@ -233,6 +245,7 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
     for (const entry of result.pinPlaced) settled.add(entry);
     for (const { entry, reason } of result.pinFailures) {
       issues.push(pinIssue(entry.pin, reason));
+      failed.set(entry.pin.id, { reason, key: entry.group.key });
       remaining.set(entry.group.key, remaining.get(entry.group.key) + 1);
       settled.add(entry);
     }
@@ -263,7 +276,9 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
 
   for (const entry of pins) {
     if (settled.has(entry)) continue;
-    issues.push(pinIssue(entry.pin, entry.reason || 'not enough height left'));
+    const reason = entry.reason || 'not enough height left';
+    issues.push(pinIssue(entry.pin, reason));
+    failed.set(entry.pin.id, { reason, key: entry.group.key });
     remaining.set(entry.group.key, remaining.get(entry.group.key) + 1);
   }
 
@@ -289,8 +304,34 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
   const unplaced = groups
     .map(g => ({ key: g.key, kind: g.kind, name: g.name, count: g.total - (placed[g.key] || 0) }))
     .filter(u => u.count > 0);
+  const left = new Set(unplaced.map(u => u.key));
+  const dropped = new Map([...failed].filter(([, f]) => left.has(f.key)).map(([id, f]) => [id, f.reason]));
   return {
-    space: { l: length, w: width, h: maxHeight },
-    strategy, layers, height: z, usedVolume, padVolume, placed, unplaced, issues, flatTopShortfall,
+    plan: {
+      space: { l: length, w: width, h: maxHeight },
+      strategy, layers, height: z, usedVolume, padVolume, placed, unplaced, issues, flatTopShortfall,
+    },
+    dropped,
   };
+}
+
+function shortfall(plan) {
+  let items = 0, units = 0;
+  for (const u of plan.unplaced) {
+    units += u.count;
+    if (u.kind === 'item') items += u.count;
+  }
+  return [items, plan.issues.length, units];
+}
+
+const fewer = (a, b) => {
+  const i = a.findIndex((v, k) => v !== b[k]);
+  return i >= 0 && a[i] < b[i];
+};
+
+export function packLoad(setup, boxCounts, strategy = 'dense') {
+  const first = pack(setup, boxCounts, strategy, new Map());
+  if (!first.dropped.size) return first.plan;
+  const retry = pack(setup, boxCounts, strategy, first.dropped);
+  return fewer(shortfall(retry.plan), shortfall(first.plan)) ? retry.plan : first.plan;
 }

@@ -135,3 +135,18 @@ test('"nothing on top" items do not count as a flat top', () => {
   assert.ok(plan.layers[1].items.some(i => i.key === 'i:bike'));
   assert.ok(plan.issues.some(i => i.type === 'flatTop'));
 });
+
+test('the later of two fixed positions for one bike wins', () => {
+  const plan = packLoad(setupWith({ pins: [bikeOnTop, bikeAtBottom] }), { obiL: 2 });
+  assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
+  assert.deepEqual(plan.issues.map(i => [i.pinId, i.reason]), [['top', 'a later fixed position already uses it']]);
+});
+
+test('a fixed position that fails still loads its item', () => {
+  const pins = [{ id: 'a', item: 'i:luggage', layer: 'top', x: 100, y: 0, rotate: false }];
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['bike', 'luggage']), pins }), {});
+  assert.equal(plan.issues.length, 1);
+  assert.match(plan.issues[0].reason, /outside/);
+  assert.equal(plan.placed['i:luggage'], 1);
+  checkGeometry(plan);
+});
