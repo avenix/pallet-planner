@@ -150,3 +150,30 @@ test('a fixed position that fails still loads its item', () => {
   assert.equal(plan.placed['i:luggage'], 1);
   checkGeometry(plan);
 });
+
+test('two failing fixed positions on one item still load it', () => {
+  const pins = ['a', 'b'].map(id => ({ id, item: 'i:luggage', layer: 'top', x: 100, y: 0, rotate: false }));
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['bike', 'luggage']), pins }), {});
+  assert.equal(plan.placed['i:luggage'], 1);
+  assert.deepEqual(plan.issues.map(i => i.pinId).sort(), ['a', 'b']);
+  assert.ok(plan.issues.every(i => /outside/.test(i.reason)));
+  checkGeometry(plan);
+});
+
+test('when the later fixed position fails, the earlier one gets the item', () => {
+  const pins = [
+    { id: 'a', item: 'i:luggage', layer: 'bottom', x: 0, y: 0, rotate: false },
+    { id: 'b', item: 'i:luggage', layer: 2, x: 100, y: 0, rotate: false },
+  ];
+  const plan = packLoad(setupWith({ pins }), { std: 6 });
+  const luggage = plan.layers[0].items.find(i => i.key === 'i:luggage');
+  assert.ok(luggage?.pinned && luggage.x === 0 && luggage.y === 0);
+  assert.deepEqual(plan.issues.map(i => [i.pinId, /outside/.test(i.reason)]), [['b', true]]);
+});
+
+test('extra fixed positions for a counted item name how many are taken', () => {
+  const items = onlyItems(['luggage']).map(o => (o.id === 'luggage' ? { ...o, qty: 2 } : o));
+  const pins = ['a', 'b', 'c'].map(id => ({ id, item: 'i:luggage', layer: 'bottom', x: null, y: null, rotate: false }));
+  const plan = packLoad(setupWith({ goal: noGoal, items, pins }), {});
+  assert.deepEqual(plan.issues.map(i => [i.pinId, i.reason]), [['a', 'later fixed positions already use all 2']]);
+});

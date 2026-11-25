@@ -51,17 +51,21 @@ function pinProblem(pin, group, maxHeight, skipped) {
 
 function collectPins(setup, groups, maxHeight, skipped) {
   const byKey = new Map(groups.map(g => [g.key, g]));
-  const pins = [], issues = [];
+  const pins = [], issues = [], contested = new Set();
   for (const pin of setup.pins.toReversed()) {
     const group = byKey.get(pin.item);
     const problem = pinProblem(pin, group, maxHeight, skipped);
-    if (problem) { issues.unshift(pinIssue(pin, problem)); continue; }
+    if (problem) {
+      if (group && !skipped.has(pin.id) && group.count <= 0) contested.add(group.key);
+      issues.unshift(pinIssue(pin, problem));
+      continue;
+    }
     group.count -= 1;
     const dims = pin.rotate ? { l: group.w, w: group.l, h: group.h } : { l: group.l, w: group.w, h: group.h };
     const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
     pins.unshift({ pin, group, dims, layer, reason: null });
   }
-  return { pins, issues };
+  return { pins, issues, contested };
 }
 
 function surface(length, width, blocked, supports, minSupport) {
@@ -165,7 +169,7 @@ function pack(setup, boxCounts, strategy, skipped) {
   const footArea = length * width;
   const { stable, support: minSupport, flatTop } = setup.rules;
   const groups = collectGroups(setup, boxCounts);
-  const { pins, issues } = collectPins(setup, groups, maxHeight, skipped);
+  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped);
   const firstKind = strategy === 'base' ? 'box' : 'item';
   const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
@@ -305,7 +309,7 @@ function pack(setup, boxCounts, strategy, skipped) {
     .map(g => ({ key: g.key, kind: g.kind, name: g.name, count: g.total - (placed[g.key] || 0) }))
     .filter(u => u.count > 0);
   const left = new Set(unplaced.map(u => u.key));
-  const dropped = new Map([...failed].filter(([, f]) => left.has(f.key)).map(([id, f]) => [id, f.reason]));
+  const dropped = new Map([...failed].filter(([, f]) => left.has(f.key) || contested.has(f.key)).map(([id, f]) => [id, f.reason]));
   return {
     plan: {
       space: { l: length, w: width, h: maxHeight },
@@ -321,7 +325,7 @@ function shortfall(plan) {
     units += u.count;
     if (u.kind === 'item') items += u.count;
   }
-  return [items, plan.issues.length, units];
+  return [items, plan.issues.length, Math.round(plan.flatTopShortfall * 1e9), units];
 }
 
 const fewer = (a, b) => {
@@ -330,8 +334,13 @@ const fewer = (a, b) => {
 };
 
 export function packLoad(setup, boxCounts, strategy = 'dense') {
-  const first = pack(setup, boxCounts, strategy, new Map());
-  if (!first.dropped.size) return first.plan;
-  const retry = pack(setup, boxCounts, strategy, first.dropped);
-  return fewer(shortfall(retry.plan), shortfall(first.plan)) ? retry.plan : first.plan;
+  let run = pack(setup, boxCounts, strategy, new Map());
+  let best = run.plan;
+  const skipped = new Map();
+  while (run.dropped.size) {
+    for (const [id, reason] of run.dropped) skipped.set(id, reason);
+    run = pack(setup, boxCounts, strategy, skipped);
+    if (fewer(shortfall(run.plan), shortfall(best))) best = run.plan;
+  }
+  return best;
 }
