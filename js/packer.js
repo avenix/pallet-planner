@@ -201,14 +201,19 @@ export function packLoad(setup, boxCounts, strategy = 'dense') {
     let best = null;
     for (const height of heights) {
       if (height < minHeight - EPS || height > room + EPS) continue;
+      let carried = false;
       for (const variant of variants) {
+        if (variant === 'flat' && carried) continue;
         const result = fillLayer(context, height, layerPins, variant);
         for (const { entry, reason } of result.pinFailures) entry.reason = reason;
         if (!result.items.length) continue;
         let penalty = result.pinFailures.length * PENALTY.pinFailure;
         if (!last) {
           penalty += stranded(result, maxHeight - z - height) * PENALTY.strandedUnit;
-          if (stable && topPins.length && !carriesTopPins(result.items)) penalty += PENALTY.unsupportedTop;
+          if (stable && topPins.length) {
+            if (carriesTopPins(result.items)) carried = true;
+            else penalty += PENALTY.unsupportedTop;
+          }
         }
         const density = result.useful / (footArea * height);
         const cover = strategy === 'cover' || strategy === 'base' ? result.items.reduce((s, it) => s + it.l * it.w, 0) / footArea : 1;
