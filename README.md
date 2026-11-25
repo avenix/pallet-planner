@@ -1,70 +1,78 @@
 # Pallet Planner
 
-Plan how to load a pallet. Pick which packing boxes to buy, how many, and
-where every box and object goes. Everything is one file, `index.html`. It
-needs no install and no network.
+Plan how to load a pallet, a container or a van. Pallet Planner picks which boxes to use and how many. Then it shows where everything goes, in 3D and layer by layer.
 
-## Use it
+**Open the app: [avenix.github.io/pallet-planner](https://avenix.github.io/pallet-planner/)**
 
-Open `index.html` in a browser. It walks you through three steps (you can jump
-between them in the header). The plan recalculates by itself.
+It runs in your browser. Your setup stays on your device.
 
-1. **What to ship**
-   - **Objects to ship**: always loaded when ticked.
-   - **Box capacity you need**: liters, a number of boxes, or "N × a box size".
-     The boxes come on top of the objects. Objects never count toward it.
-2. **Pallet & boxes**
-   - **Pallet**: footprint (default 120 × 80 cm) and the max load height above the deck.
-   - **Stable stacking** (on by default): every part of an item must rest on the
-     layer below. The tolerance (default 5 cm) allows that much overhang and
-     bridges gaps up to twice as wide.
-   - **Box sizes**: the optimizer chooses how many of each. Untick to exclude.
-     Min / max cap the count. ↑ keeps a box upright.
-3. **Plan**: results, plus all settings in the sidebar.
-   - **Optimization priorities**: reorder with ↑ ↓. Use *Strict priority* (top
-     objective wins, lower ones break ties) or *Weighted mix* (sliders).
-   - **Constraints**: force an item onto the bottom, top or a given layer, and
-     optionally to an exact x / y (cm from the front-left corner).
-     A **Stackable** constraint makes the top layer cover the same area as the
-     bottom layer, so another pallet can go on top.
+## What you can plan
 
-Click any color swatch (in the tables or the box list) to recolor an item. The
-views update at once. The browser remembers your setup and your view settings
-(opacity, labels, zoom, scale) between visits.
+- A moving pallet: your furniture and bags, plus the boxes you still need.
+- How many cartons fit on a pallet, in a container or in a van.
+- A household move in a 20 ft or 40 ft container.
+- Any other space, such as a car boot, a shelf or a storage unit. Just enter its size.
 
-## Results
+Open **Examples** in the app to start from one of these.
 
-- Shopping list and key numbers (fill %, padding, load height, layers).
-- 3D view: drag to rotate, scroll to zoom, explode layers. Set the opacity to see
-  inside. Labels are drawn on top and never overlap (all, objects only, or none).
-- Layer plans: top views at true scale, with names and sizes on each box.
-- Side view from the front, at true scale.
-- Alternatives: other good box mixes. Click one to view it.
+## How to use it
 
-## Share and export
+1. **Space**: pick a pallet, a container or a van, or type a size. Switch between cm and inches.
+2. **Items**: list what you must load, with sizes and quantities.
+3. **Boxes**: list the box sizes you can get and how much box space you need. The optimizer picks how many of each. Choose *as many as fit* to fill the space.
+4. **Rules** (optional): stable stacking, a flat top and fixed positions.
+5. **Priorities** (optional): fewest boxes, least empty space, fewest box sizes or least padding.
 
-- **Share link**: copies a URL with the whole setup in it. Send it with the file.
-- **⬇ HTML**: a standalone copy of the app that opens with your setup.
-- **⬇ PNG**, **⬇ CSV** (packing list + placements), **⬇ JSON** / **⬆ Import**, **Print** (or save as PDF).
+The plan updates as you type. Use **⋯** on a row for more options: keep upright, nothing on top, min and max counts, duplicate and delete. Every delete can be undone.
 
-## How it works
+## Features
 
-The load is built in horizontal layers. Each layer tries every useful height,
-packs the footprint with a MaxRects 2D packer, stacks items that fit twice, and
-pads short items up to the layer height. A local search over box counts keeps
-the best plan by your priorities.
+- **Stable stacking**: each item rests on at least 80 % of its base. You can change the share.
+- **Flat top**: the top layer covers the bottom layer, so another pallet can go on top.
+- **Nothing on top**: keeps fragile items free of load.
+- **Fixed positions**: put an item on a given layer, and at an exact spot if you like.
+- **Results**: boxes to get, fill rate and height, a 3D view, a side view and true-scale layer plans. Other good options are one click away.
+- **Export**: image (PNG), packing list (CSV), print or PDF. Save and open setups as JSON files.
+- Metric or imperial units, light or dark mode, and a layout that works on phones.
+
+## Run it locally
+
+Browsers block JavaScript modules on `file://` pages, so serve the folder:
+
+```
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. `npm start` runs the same command.
 
 ## Tests
 
 ```
-node test.mjs
+npm test
 ```
+
+The tests cover the geometry, the packer, the optimizer and the setup model. They need Node 22 or newer and no packages.
 
 ## Publish on GitHub Pages
 
-1. Push this repo to GitHub on the `main` branch.
-2. In the repo, open **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. Each push to `main` runs the tests, then publishes `index.html`. You can also
-   run the workflow by hand from the **Actions** tab.
+Each push to `main` runs the tests and then publishes the site. Set it up once:
 
-The site lives at `https://<user>.github.io/<repo>/`.
+1. Push this repository to `github.com/avenix/pallet-planner`.
+2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+   Or run `gh api -X POST repos/avenix/pallet-planner/pages -f build_type=workflow`.
+
+The site goes live at <https://avenix.github.io/pallet-planner/>. You can also run the workflow by hand from the **Actions** tab.
+
+## How it works
+
+The load is built in horizontal layers, from the bottom up. For each layer, the packer tries every useful height. It fills the footprint with a rectangle packer (MaxRects) and stacks identical items. Items shorter than their layer get padding, so the next layer rests flat. With stable stacking on, each item must rest on enough of the layer below.
+
+The optimizer searches over the number of boxes of each size. It keeps the best plans by your priorities. It runs in a Web Worker, so the page stays responsive.
+
+## Project layout
+
+- `index.html` and `css/app.css`: the page and its styles.
+- `js/geometry.js`, `js/packer.js` and `js/optimizer.js`: the solver. It has no DOM code.
+- `js/model.js` and `js/units.js`: setup data, presets, examples and units.
+- The other files in `js/`: the user interface.
+- `test/`: the test suites.

@@ -1,0 +1,287 @@
+import { EPS, FreeSpace, orientations, supportRatio, coverage, overlapArea, alignedPositions } from './geometry.js';
+import { itemKey, boxKey, hasSize } from './model.js';
+
+const FLAT_TOP_COVERAGE = 0.9;
+const MULTI_STACK_BELOW = 30;
+const MAX_LAYERS = 500;
+const PENALTY = { pinFailure: 1e12, unsupportedTop: 1e10, strandedUnit: 1e9 };
+
+const footprint = it => ({ x: it.x, y: it.y, l: it.l, w: it.w });
+const pinIssue = (pin, reason) => ({ type: 'pin', pinId: pin.id, key: pin.item, reason });
+
+function makeGroup(key, kind, source, count) {
+  const l = +source.l, w = +source.w, h = +source.h;
+  const options = orientations({ l, w, h, upright: source.upright });
+  return {
+    key, kind, id: source.id, name: source.name, l, w, h,
+    volume: l * w * h,
+    count,
+    total: count,
+    noStack: kind === 'item' && !!source.noStack,
+    options,
+    minHeight: Math.min(...options.map(o => o.h)),
+  };
+}
+
+function collectGroups(setup, boxCounts) {
+  const groups = [];
+  for (const it of setup.items) {
+    const count = Math.max(0, Math.round(+it.qty || 0));
+    if (it.on && count && hasSize(it)) groups.push(makeGroup(itemKey(it.id), 'item', it, count));
+  }
+  for (const b of setup.boxes) {
+    if (b.on && hasSize(b)) groups.push(makeGroup(boxKey(b.id), 'box', b, Math.max(0, Math.round(boxCounts?.[b.id] || 0))));
+  }
+  return groups;
+}
+
+function collectPins(setup, groups, maxHeight) {
+  const byKey = new Map(groups.map(g => [g.key, g]));
+  const pins = [], issues = [];
+  for (const pin of setup.pins) {
+    const group = byKey.get(pin.item);
+    if (!group) { issues.push(pinIssue(pin, 'the item is off or missing')); continue; }
+    if (group.count <= 0) { issues.push(pinIssue(pin, `no ${group.name} left to fix`)); continue; }
+    if (group.h > maxHeight + EPS) { issues.push(pinIssue(pin, 'it is taller than the space')); continue; }
+    group.count -= 1;
+    const dims = pin.rotate ? { l: group.w, w: group.l, h: group.h } : { l: group.l, w: group.w, h: group.h };
+    const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
+    pins.push({ pin, group, dims, layer, reason: null });
+  }
+  return { pins, issues };
+}
+
+function surface(length, width, blocked, supports, minSupport) {
+  const space = new FreeSpace(length, width);
+  for (const rect of blocked) space.place(rect);
+  const accept = supports ? rect => supportRatio(rect, supports) >= minSupport - EPS : null;
+  const locate = (l, w) => space.find(l, w, accept) || (accept ? space.findAnchored(l, w, alignedPositions(supports, l, w), accept) : null);
+  return { space, accept, locate };
+}
+
+function placePin({ space, accept, locate }, entry, height) {
+  const { l, w, h } = entry.dims;
+  const { x, y } = entry.pin;
+  if (h > height + EPS) return { reason: 'it is taller than the layer' };
+  if (x === null && y === null) {
+    const rect = locate(l, w);
+    if (rect) return { rect };
+    return { reason: accept && space.find(l, w) ? 'not enough support below' : 'no room left on that layer' };
+  }
+  if (x !== null && y !== null) {
+    const rect = { x, y, l, w };
+    if (!space.inside(rect)) return { reason: 'that spot is outside the space' };
+    if (!space.fits(rect)) return { reason: 'that spot is taken' };
+    if (accept && !accept(rect)) return { reason: 'not enough support there' };
+    return { rect };
+  }
+  const rect = space.findAt(x, y, l, w, accept || undefined);
+  return rect ? { rect } : { reason: 'no room along that line' };
+}
+
+function fillLayer(context, height, layerPins, keepOrientation) {
+  const { order, remaining } = context;
+  const target = surface(context.length, context.width, context.blocked, context.supports, context.minSupport);
+  const { space, locate } = target;
+  const items = [], used = new Map(), pinFailures = [], pinPlaced = [];
+  let useful = 0;
+  const add = (group, rect, dims, stack, pinned) => {
+    items.push({
+      key: group.key, kind: group.kind, id: group.id, name: group.name,
+      x: rect.x, y: rect.y, l: rect.l, w: rect.w, h: dims.h,
+      stack, pad: group.noStack ? 0 : height - stack * dims.h, pinned, noStack: group.noStack,
+    });
+    useful += stack * group.volume;
+  };
+
+  for (const entry of layerPins) {
+    const result = placePin(target, entry, height);
+    if (result.reason) { pinFailures.push({ entry, reason: result.reason }); continue; }
+    space.place(result.rect);
+    add(entry.group, result.rect, entry.dims, 1, true);
+    pinPlaced.push(entry);
+  }
+
+  for (const group of order) {
+    let left = remaining.get(group.key) || 0;
+    const options = group.options.filter(o => o.h <= height + EPS);
+    const choose = candidates => {
+      let best = null;
+      for (const o of candidates) {
+        const stack = group.noStack ? 1 : Math.min(left, Math.max(1, Math.floor((height + EPS) / o.h)));
+        const padShare = (height - stack * o.h) / height;
+        const rect = locate(o.l, o.w);
+        if (!rect) continue;
+        const better = !best || padShare < best.padShare - 1e-9
+          || (Math.abs(padShare - best.padShare) <= 1e-9 && rect.fit < best.rect.fit - EPS);
+        if (better) best = { o, stack, padShare, rect };
+      }
+      return best;
+    };
+    let took = 0, kept = null;
+    while (left > 0 && options.length) {
+      const best = (kept && choose([kept])) || choose(options);
+      if (!best) break;
+      if (keepOrientation) kept = best.o;
+      space.place(best.rect);
+      add(group, best.rect, best.o, best.stack, false);
+      left -= best.stack;
+      took += best.stack;
+    }
+    if (took) used.set(group.key, took);
+  }
+  return { items, useful, used, pinFailures, pinPlaced };
+}
+
+function settlePadding(layers, flatTop) {
+  for (const [index, layer] of layers.entries()) {
+    const above = layers[index + 1]?.items;
+    layer.pad = 0;
+    for (const it of layer.items) {
+      const carries = above ? above.some(up => overlapArea(footprint(up), footprint(it)) > EPS) : flatTop;
+      if (!carries) it.pad = 0;
+      layer.pad += it.pad * it.l * it.w;
+    }
+  }
+}
+
+export function packLoad(setup, boxCounts, strategy = 'dense') {
+  const length = +setup.space.l, width = +setup.space.w, maxHeight = +setup.space.h;
+  const footArea = length * width;
+  const { stable, support: minSupport, flatTop } = setup.rules;
+  const groups = collectGroups(setup, boxCounts);
+  const { pins, issues } = collectPins(setup, groups, maxHeight);
+  const firstKind = strategy === 'base' ? 'box' : 'item';
+  const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
+  const remaining = new Map(groups.map(g => [g.key, g.count]));
+  const numbered = pins.filter(p => p.layer !== 'top');
+  const topPins = pins.filter(p => p.layer === 'top');
+  const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
+  const layers = [], settled = new Set(), blocked = [];
+  let z = 0;
+  const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
+
+  const stranded = (result, roomAfter) => {
+    let count = 0;
+    for (const g of groups) {
+      const left = (remaining.get(g.key) || 0) - (result.used.get(g.key) || 0);
+      if (left > 0 && g.minHeight > roomAfter + EPS) count += left;
+    }
+    return count;
+  };
+
+  const carriesTopPins = items => {
+    const supports = items.filter(it => !it.noStack).map(footprint);
+    const target = surface(length, width, [...blocked, ...items.filter(it => it.noStack).map(footprint)], supports, minSupport);
+    return topPins.every(entry => {
+      const result = placePin(target, entry, Infinity);
+      if (result.reason) return false;
+      target.space.place(result.rect);
+      return true;
+    });
+  };
+
+  const chooseLayer = (layerPins, room, last) => {
+    const below = layers.at(-1)?.items;
+    const supports = stable && below ? below.filter(it => !it.noStack).map(footprint) : null;
+    const context = { length, width, order, remaining, supports, minSupport, blocked };
+    const minHeight = layerPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
+    const heights = new Set(minHeight > 0 ? [minHeight] : []);
+    for (const g of groups) {
+      if ((remaining.get(g.key) || 0) <= 0) continue;
+      for (const o of g.options) {
+        heights.add(o.h);
+        if (o.h < MULTI_STACK_BELOW && !g.noStack) { heights.add(2 * o.h); heights.add(3 * o.h); }
+      }
+    }
+    let best = null;
+    for (const height of heights) {
+      if (height < minHeight - EPS || height > room + EPS) continue;
+      for (const keepOrientation of [false, true]) {
+        const result = fillLayer(context, height, layerPins, keepOrientation);
+        for (const { entry, reason } of result.pinFailures) entry.reason = reason;
+        if (!result.items.length) continue;
+        let penalty = result.pinFailures.length * PENALTY.pinFailure;
+        if (!last) {
+          penalty += stranded(result, maxHeight - z - height) * PENALTY.strandedUnit;
+          if (stable && topPins.length && !carriesTopPins(result.items)) penalty += PENALTY.unsupportedTop;
+        }
+        const density = result.useful / (footArea * height);
+        const cover = strategy === 'cover' || strategy === 'base' ? result.items.reduce((s, it) => s + it.l * it.w, 0) / footArea : 1;
+        const score = (strategy === 'bulk' ? result.useful * density : density) * cover * cover - penalty;
+        const better = !best || score > best.score * (1 + 1e-12) + 1e-12
+          || (Math.abs(score - best.score) <= 1e-12 && result.useful > best.result.useful);
+        if (better) best = { height, result, score };
+      }
+    }
+    return best;
+  };
+
+  const commit = ({ height, result }) => {
+    const index = layers.length;
+    for (const it of result.items) { it.z = z; it.layer = index; }
+    for (const [key, n] of result.used) remaining.set(key, remaining.get(key) - n);
+    for (const entry of result.pinPlaced) settled.add(entry);
+    for (const { entry, reason } of result.pinFailures) {
+      issues.push(pinIssue(entry.pin, reason));
+      remaining.set(entry.group.key, remaining.get(entry.group.key) + 1);
+      settled.add(entry);
+    }
+    for (const it of result.items) if (it.noStack) blocked.push(footprint(it));
+    layers.push({ index, z, h: height, items: result.items, useful: result.useful, pad: 0, fill: result.useful / (footArea * height) });
+    z += height;
+  };
+
+  if (length > 0 && width > 0 && maxHeight > 0) {
+    for (let guard = 0; guard < MAX_LAYERS; guard++) {
+      let layerPins = numbered.filter(p => p.layer === layers.length + 1);
+      if (!layerPins.length && !unitsLeft()) {
+        const future = numbered.filter(p => !settled.has(p) && p.layer > layers.length + 1);
+        if (!future.length) break;
+        const next = Math.min(...future.map(p => p.layer));
+        for (const p of future) if (p.layer === next) p.layer = layers.length + 1;
+        layerPins = numbered.filter(p => p.layer === layers.length + 1);
+      }
+      const best = chooseLayer(layerPins, maxHeight - z - topReserve, false);
+      if (!best) break;
+      commit(best);
+    }
+    if (topPins.length) {
+      const best = chooseLayer(topPins, maxHeight - z, true);
+      if (best) commit(best);
+    }
+  }
+
+  for (const entry of pins) {
+    if (settled.has(entry)) continue;
+    issues.push(pinIssue(entry.pin, entry.reason || 'not enough height left'));
+    remaining.set(entry.group.key, remaining.get(entry.group.key) + 1);
+  }
+
+  settlePadding(layers, flatTop);
+
+  let flatTopShortfall = 0;
+  if (flatTop && layers.length > 1) {
+    const cover = layers.at(-1).items.filter(it => !it.noStack).map(footprint);
+    const covered = coverage(layers[0].items.map(footprint), cover);
+    if (covered < FLAT_TOP_COVERAGE - EPS) {
+      flatTopShortfall = FLAT_TOP_COVERAGE - covered;
+      issues.push({ type: 'flatTop', coverage: covered });
+    }
+  }
+
+  const placed = {};
+  let usedVolume = 0, padVolume = 0;
+  for (const layer of layers) {
+    usedVolume += layer.useful;
+    padVolume += layer.pad;
+    for (const it of layer.items) placed[it.key] = (placed[it.key] || 0) + it.stack;
+  }
+  const unplaced = groups
+    .map(g => ({ key: g.key, kind: g.kind, name: g.name, count: g.total - (placed[g.key] || 0) }))
+    .filter(u => u.count > 0);
+  return {
+    space: { l: length, w: width, h: maxHeight },
+    strategy, layers, height: z, usedVolume, padVolume, placed, unplaced, issues, flatTopShortfall,
+  };
+}
