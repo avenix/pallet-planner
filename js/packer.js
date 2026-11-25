@@ -77,18 +77,23 @@ function surface(length, width, blocked, below, rules) {
   const space = new FreeSpace(length, width);
   for (const rect of blocked) space.place(rect);
   const solid = below ? below.filter(it => !it.noStack) : [];
-  const supports = rules.stable && below ? solid.map(footprint) : null;
+  const footprints = solid.map(footprint);
+  const supports = rules.stable && below ? footprints : null;
   const supported = supports && (rect => supportRatio(rect, supports) >= rules.support - EPS);
+  const plain = { accept: supported, clear: null, anchors: footprints };
   const tests = new Map();
   const testsFor = volume => {
-    if (!tests.has(volume)) {
-      const smaller = new Set(rules.biggerBelow ? solid.filter(it => smallerThan(volumeOf(it), volume)) : []);
-      const avoid = [...smaller].map(footprint);
+    if (!rules.biggerBelow) return plain;
+    let test = tests.get(volume);
+    if (!test) {
+      const avoid = [], anchors = [];
+      for (let i = 0; i < solid.length; i++) (smallerThan(volumeOf(solid[i]), volume) ? avoid : anchors).push(footprints[i]);
       const clear = avoid.length ? rect => avoid.every(s => overlapArea(rect, s) <= EPS) : null;
       const accept = supported && clear ? rect => supported(rect) && clear(rect) : supported || clear;
-      tests.set(volume, { accept, clear, anchors: solid.filter(it => !smaller.has(it)).map(footprint) });
+      test = avoid.length ? { accept, clear, anchors } : plain;
+      tests.set(volume, test);
     }
-    return tests.get(volume);
+    return test;
   };
   const locate = (l, w, volume) => {
     const { accept, anchors } = testsFor(volume);
@@ -197,22 +202,22 @@ function pack(setup, boxCounts, strategy, skipped) {
   const { stable, support: minSupport, flatTop, biggerBelow } = setup.rules;
   const rules = { stable, support: minSupport, biggerBelow };
   const groups = collectGroups(setup, boxCounts);
-  const canCarry = group => !(stable && biggerBelow) || groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
+  const loose = groups.reduce((s, g) => s + g.total, 0) > setup.pins.length;
+  const canCarry = group => !(stable && biggerBelow && loose) || groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
   const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped, canCarry);
   const firstKind = strategy === 'base' ? 'box' : 'item';
-  const order = groups.slice().sort((a, b) => (a.kind === b.kind ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
+  const order = groups.slice().sort((a, b) => (a.kind === b.kind || (biggerBelow && strategy !== 'base') ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
   const numbered = pins.filter(p => p.layer !== 'top');
   const topPins = pins.filter(p => p.layer === 'top');
   const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
   const variants = stable && topPins.length ? [...FILL_VARIANTS, 'flat'] : FILL_VARIANTS;
-  const checksTop = (stable || biggerBelow) && topPins.length > 0;
   const layers = [], settled = new Set(), blocked = [], failed = new Map();
   let z = 0;
   const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
 
   const stranded = (result, roomAfter) => {
-    const cap = stable && biggerBelow ? Math.max(0, ...result.items.filter(it => !it.noStack).map(volumeOf)) : Infinity;
+    const cap = stable && biggerBelow ? result.items.reduce((m, it) => (it.noStack ? m : Math.max(m, volumeOf(it))), 0) : Infinity;
     let count = 0;
     for (const g of groups) {
       const left = (remaining.get(g.key) || 0) - (result.used.get(g.key) || 0);
@@ -254,7 +259,7 @@ function pack(setup, boxCounts, strategy, skipped) {
         let penalty = result.pinFailures.length * PENALTY.pinFailure;
         if (!last) {
           penalty += stranded(result, maxHeight - z - height) * PENALTY.strandedUnit;
-          if (checksTop) {
+          if (stable && topPins.length) {
             if (carriesTopPins(result.items)) carried = true;
             else penalty += PENALTY.unsupportedTop;
           }

@@ -229,3 +229,32 @@ test('a failed box pin keeps the flatter plan', () => {
   const plan = packLoad(setup, { std: 2, compact: 2, obiL: 2 });
   assert.ok(plan.flatTopShortfall < 0.5, String(plan.flatTopShortfall));
 });
+
+test('a lone fixed item may rest on the floor', () => {
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['bike']), pins: [bikeOnTop] }), {});
+  assert.deepEqual(plan.issues, []);
+  assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
+});
+
+test('with free stacking a bike fixed on top still never rests on smaller items', () => {
+  const plan = packLoad(setupWith({ pins: [bikeOnTop], rules: withRules({ stable: false }) }), { obiL: 2 });
+  checkBiggerBelow(plan);
+  assert.equal(plan.placed['i:bike'], 1);
+  assert.match(plan.issues.find(i => i.pinId === 'top').reason, /smaller/);
+});
+
+test('big units are not stranded above smaller boxes', () => {
+  const plan = packLoad(setupWith({ pins: [] }), { std: 6 }, 'base');
+  assert.deepEqual(plan.unplaced.filter(u => u.kind === 'item'), []);
+  checkBiggerBelow(plan);
+});
+
+test('a half-fixed spot over a smaller item is refused', () => {
+  const pins = [
+    { id: 'a', item: 'i:vacuum', layer: 'bottom', x: 0, y: 0, rotate: true },
+    { id: 'b', item: 'i:screen', layer: 2, x: 0, y: null, rotate: false },
+  ];
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['screen', 'vacuum']), pins, rules: withRules({ stable: false }) }), {});
+  assert.match(plan.issues.find(i => i.pinId === 'b').reason, /smaller/);
+  assert.equal(plan.placed['i:screen'], 1);
+});
