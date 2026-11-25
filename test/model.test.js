@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSetup, defaultSetup, matchPreset, presetSpace, retargetGoal, EXAMPLES } from '../js/model.js';
+import { normalizeSetup, defaultSetup, matchPreset, presetSpace, retargetGoal, exampleSetup, EXAMPLES } from '../js/model.js';
 
 const LEGACY_SETUP = {
   version: 1,
@@ -30,7 +30,7 @@ test('a v1 setup migrates field by field', () => {
   assert.equal(setup.boxes[0].upright, true);
   assert.equal(setup.boxes[0].min, 1);
   assert.equal(setup.items[0].id, 'bike');
-  assert.deepEqual(setup.rules, { stable: false, support: 0.8, flatTop: true });
+  assert.deepEqual(setup.rules, { stable: false, support: 0.8, flatTop: true, biggerBelow: true });
   assert.deepEqual(setup.pins, [{ id: 'p1', item: 'i:bike', layer: 'top', x: 5, y: null, rotate: true }]);
   assert.equal(setup.priorities.mode, 'weighted');
   assert.deepEqual(setup.priorities.order.map(o => [o.id, o.on, o.weight]).slice(0, 2), [['types', true, 3], ['waste', false, 8]]);
@@ -97,4 +97,14 @@ test('changing the goal unit keeps the same need', () => {
   const filling = { ...setup, goal: { kind: 'fill', amount: 0, box: null } };
   assert.deepEqual(retargetGoal(filling, 'box:std', { boxes: 20, liters: 1620 }), { kind: 'box', amount: 23, box: 'std' });
   assert.deepEqual(retargetGoal(setup, 'fill'), { kind: 'fill', amount: 0, box: null });
+});
+
+test('bigger items below is on unless switched off', () => {
+  assert.equal(defaultSetup().rules.biggerBelow, true);
+  assert.equal(normalizeSetup({ ...defaultSetup(), rules: { stable: true, support: 0.8 } }).rules.biggerBelow, true);
+  assert.equal(normalizeSetup({ ...defaultSetup(), rules: { ...defaultSetup().rules, biggerBelow: false } }).rules.biggerBelow, false);
+});
+
+test('the moving example fixes the bike at the bottom', () => {
+  assert.deepEqual(exampleSetup('moving').pins.map(p => [p.item, p.layer]), [['i:bike', 'bottom']]);
 });

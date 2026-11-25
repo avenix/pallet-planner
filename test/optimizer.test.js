@@ -15,7 +15,7 @@ test('the default plan is feasible, stable and small', () => {
   assert.ok(best.metrics.boxes <= 6, `${best.metrics.boxes} boxes`);
   checkGeometry(best.plan);
   checkSupport(best.plan, setup.rules.support);
-  assert.ok(best.plan.layers.at(-1).items.some(i => i.key === 'i:bike' && i.pinned));
+  assert.ok(best.plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
 });
 
 test('fewest boxes first reaches the smallest possible count', () => {

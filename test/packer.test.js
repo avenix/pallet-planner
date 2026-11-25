@@ -4,6 +4,10 @@ import { packLoad } from '../js/packer.js';
 import { defaultSetup } from '../js/model.js';
 import { setupWith, onlyItems, checkGeometry, checkSupport, checkNothingAbove } from './helpers.js';
 
+const bikeOnTop = { id: 'top', item: 'i:bike', layer: 'top', x: null, y: null, rotate: false };
+const bikeAtBottom = { id: 'bottom', item: 'i:bike', layer: 'bottom', x: null, y: null, rotate: false };
+const withRules = patch => ({ stable: true, support: 0.8, flatTop: false, biggerBelow: true, ...patch });
+
 const noGoal = { kind: 'volume', amount: 0, box: null };
 
 test('the bike alone fills one 25 cm layer with no waste', () => {
@@ -70,8 +74,8 @@ test('stable stacking keeps the min support for every strategy', () => {
   }
 });
 
-test('two OBI Large boxes carry the bike on top for every strategy', () => {
-  const setup = setupWith({});
+test('with the rule off, two OBI Large boxes carry the bike on top', () => {
+  const setup = setupWith({ pins: [bikeOnTop], rules: withRules({ biggerBelow: false }) });
   for (const strategy of ['dense', 'bulk', 'cover', 'base']) {
     const plan = packLoad(setup, { obiL: 2 }, strategy);
     assert.deepEqual(plan.issues, [], strategy);
@@ -102,7 +106,7 @@ test('a small top layer misses the flat top rule', () => {
 });
 
 test('a top pin taller than the space fails without blocking the rest', () => {
-  const setup = setupWith({ space: { l: 120, w: 80, h: 20, base: 14.4 } });
+  const setup = setupWith({ pins: [bikeOnTop], space: { l: 120, w: 80, h: 20, base: 14.4 } });
   const plan = packLoad(setup, { small: 12 });
   const issue = plan.issues.find(i => i.key === 'i:bike');
   assert.match(issue.reason, /taller than the space/);
@@ -124,7 +128,7 @@ test('"nothing on top" items do not count as a flat top', () => {
     goal: noGoal,
     items,
     pins: [{ id: 'a', item: 'i:bike', layer: 'top', x: null, y: null, rotate: false }],
-    rules: { stable: false, support: 0.8, flatTop: true },
+    rules: { stable: false, support: 0.8, flatTop: true, biggerBelow: false },
   });
   const plan = packLoad(setup, {});
   assert.equal(plan.layers.length, 2);

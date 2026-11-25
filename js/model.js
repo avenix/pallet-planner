@@ -66,7 +66,7 @@ function blankSetup(patch) {
     items: [],
     boxes: [],
     goal: { kind: 'volume', amount: 0, box: null },
-    rules: { stable: true, support: DEFAULT_SUPPORT, flatTop: false },
+    rules: { stable: true, support: DEFAULT_SUPPORT, flatTop: false, biggerBelow: true },
     pins: [],
     priorities: defaultPriorities(),
     effort: 'normal',
@@ -93,7 +93,7 @@ export const EXAMPLES = [
         box('small', 'Small', 23, 22, 13, '#c08497'),
       ],
       goal: { kind: 'box', amount: 6, box: 'std' },
-      pins: [{ id: 'p1', item: itemKey('bike'), layer: 'top', x: null, y: null, rotate: false }],
+      pins: [{ id: 'p1', item: itemKey('bike'), layer: 'bottom', x: null, y: null, rotate: false }],
     }),
   },
   {
@@ -274,6 +274,7 @@ export function normalizeSetup(raw) {
       stable: rules.stable !== false,
       support: clamp(number(rules.support, DEFAULT_SUPPORT, 0), 0.5, 1),
       flatTop: !!rules.flatTop,
+      biggerBelow: rules.biggerBelow !== false,
     },
     pins: uniqueIds(listOr(source.pins, []).map(p => ({
       id: p.id,
