@@ -257,6 +257,23 @@ test('a refused fixed position never leaves its item out', () => {
   }
 });
 
+test('a lone bike fixed on layer 2 rests on the floor', () => {
+  const pins = [{ id: 'a', item: 'i:bike', layer: 2, x: null, y: null, rotate: false }];
+  const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['bike']), pins }), {});
+  assert.deepEqual(plan.issues, []);
+  assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
+});
+
+test('a box fixed on top rests on units at least as big', () => {
+  const qty = { screen: 1, luggage: 2, bike: 1, vacuum: 2 };
+  const items = defaultSetup().items.map(o => ({ ...o, qty: qty[o.id] }));
+  const pins = [{ id: 'top', item: 'b:obiM', layer: 'top', x: null, y: null, rotate: true }];
+  const plan = packLoad(setupWith({ items, pins }), { std: 1, compact: 2, obiL: 2, obiM: 2, small: 3 }, 'dense');
+  assert.deepEqual(plan.issues, []);
+  assert.ok(plan.layers.at(-1).items.some(i => i.key === 'b:obiM' && i.pinned));
+  checkBiggerBelow(plan);
+});
+
 test('with free stacking the layers under a top pin are chosen to carry it', () => {
   const items = onlyItems(['screen', 'vacuum']).map(o => (o.id === 'vacuum' ? { ...o, qty: 2 } : o));
   const pins = [{ id: 'top', item: 'i:screen', layer: 'top', x: null, y: null, rotate: false }];
@@ -276,6 +293,12 @@ test('with free stacking a bike fixed on top still never rests on smaller items'
 test('big units are not stranded above smaller boxes', () => {
   const plan = packLoad(setupWith({ pins: [] }), { std: 6 }, 'base');
   assert.deepEqual(plan.unplaced.filter(u => u.kind === 'item'), []);
+  checkBiggerBelow(plan);
+});
+
+test('with the rule on, big boxes go in before smaller items', () => {
+  const plan = packLoad(setupWith({ pins: [] }), { std: 1, obiL: 2 }, 'cover');
+  assert.deepEqual(plan.unplaced, []);
   checkBiggerBelow(plan);
 });
 
