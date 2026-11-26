@@ -257,6 +257,15 @@ test('a refused fixed position never leaves its item out', () => {
   }
 });
 
+test('with free stacking the layers under a top pin are chosen to carry it', () => {
+  const items = onlyItems(['screen', 'vacuum']).map(o => (o.id === 'vacuum' ? { ...o, qty: 2 } : o));
+  const pins = [{ id: 'top', item: 'i:screen', layer: 'top', x: null, y: null, rotate: false }];
+  const plan = packLoad(setupWith({ items, pins, rules: withRules({ stable: false }) }), { std: 4, compact: 1, obiM: 2, small: 4 }, 'bulk');
+  assert.deepEqual(plan.issues, []);
+  assert.ok(plan.layers.at(-1).items.some(i => i.key === 'i:screen' && i.pinned));
+  checkBiggerBelow(plan);
+});
+
 test('with free stacking a bike fixed on top still never rests on smaller items', () => {
   const plan = packLoad(setupWith({ pins: [bikeOnTop], rules: withRules({ stable: false }) }), { obiL: 2 });
   checkBiggerBelow(plan);

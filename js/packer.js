@@ -232,6 +232,7 @@ function pack(setup, boxCounts, strategy, skipped, trusted) {
   const topPins = pins.filter(p => p.layer === 'top');
   const topReserve = topPins.reduce((m, p) => Math.max(m, p.dims.h), 0);
   const variants = stable && topPins.length ? [...FILL_VARIANTS, 'flat'] : FILL_VARIANTS;
+  const checksTop = (stable || biggerBelow) && topPins.length > 0;
   const layers = [], settled = new Set(), blocked = [], failed = new Map();
   let z = 0;
   const unitsLeft = () => [...remaining.values()].reduce((s, v) => s + v, 0);
@@ -279,7 +280,7 @@ function pack(setup, boxCounts, strategy, skipped, trusted) {
         let penalty = result.pinFailures.length * PENALTY.pinFailure;
         if (!last) {
           penalty += stranded(result, maxHeight - z - height) * PENALTY.strandedUnit;
-          if (stable && topPins.length) {
+          if (checksTop) {
             if (carriesTopPins(result.items)) carried = true;
             else penalty += PENALTY.unsupportedTop;
           }
