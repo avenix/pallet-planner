@@ -364,7 +364,8 @@ function pack(setup, boxCounts, strategy, skipped, trusted) {
     .filter(u => u.count > 0);
   const left = new Set(unplaced.map(u => u.key));
   const dropped = new Map([...failed].filter(([, f]) => left.has(f.key) || contested.has(f.key)).map(([id, f]) => [id, f.reason]));
-  const lifted = [...refused].filter(([, key]) => left.has(key)).map(([id]) => id);
+  const itemsOut = unplaced.some(u => u.kind === 'item');
+  const lifted = [...refused].filter(([, key]) => itemsOut || left.has(key)).map(([id]) => id);
   return {
     plan: {
       space: { l: length, w: width, h: maxHeight },

@@ -257,6 +257,17 @@ test('a refused fixed position never leaves its item out', () => {
   }
 });
 
+test('a refused pin gets another try when other items are left out', () => {
+  const qty = { screen: 2, luggage: 2, bike: 0, vacuum: 2 };
+  const items = defaultSetup().items.map(o => ({ ...o, qty: qty[o.id], noStack: o.id === 'luggage' }));
+  const pins = [{ id: 'top', item: 'b:obiL', layer: 'top', x: null, y: null, rotate: false }];
+  const setup = setupWith({ space: { l: 120, w: 80, h: 90, base: 14.4 }, items, pins });
+  const plan = packLoad(setup, { std: 1, compact: 3, obiL: 1, obiM: 3, small: 1 }, 'bulk');
+  assert.deepEqual(plan.unplaced.filter(u => u.kind === 'item'), []);
+  checkBiggerBelow(plan);
+  checkGeometry(plan);
+});
+
 test('a lone bike fixed on layer 2 rests on the floor', () => {
   const pins = [{ id: 'a', item: 'i:bike', layer: 2, x: null, y: null, rotate: false }];
   const plan = packLoad(setupWith({ goal: noGoal, items: onlyItems(['bike']), pins }), {});
