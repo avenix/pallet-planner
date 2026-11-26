@@ -236,6 +236,14 @@ test('a lone fixed item may rest on the floor', () => {
   assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
 });
 
+test('a top pin with nothing that fits under it rests on the floor', () => {
+  const space = { l: 200, w: 80, h: 40, base: 0 };
+  const plan = packLoad(setupWith({ goal: noGoal, space, items: onlyItems(['bike', 'luggage']), pins: [bikeOnTop] }), {});
+  assert.deepEqual(plan.issues, []);
+  assert.ok(plan.layers[0].items.some(i => i.key === 'i:bike' && i.pinned));
+  assert.equal(plan.placed['i:luggage'], 1);
+});
+
 test('with free stacking a bike fixed on top still never rests on smaller items', () => {
   const plan = packLoad(setupWith({ pins: [bikeOnTop], rules: withRules({ stable: false }) }), { obiL: 2 });
   checkBiggerBelow(plan);

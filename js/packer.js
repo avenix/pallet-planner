@@ -45,12 +45,31 @@ function takenReason(group) {
   return group.total === 1 ? 'a later fixed position already uses it' : `later fixed positions already use all ${group.total}`;
 }
 
+function carryCheck(setup, groups, skipped) {
+  const { space, rules } = setup;
+  if (!rules.stable || !rules.biggerBelow) return () => true;
+  const byKey = new Map(groups.map(g => [g.key, g]));
+  const claims = new Map();
+  let reserve = 0;
+  for (const pin of setup.pins) {
+    const group = byKey.get(pin.item);
+    if (!group?.total || group.h > +space.h + EPS || skipped.has(pin.id)) continue;
+    claims.set(group, (claims.get(group) || 0) + 1);
+    if (pin.layer === 'top') reserve = Math.max(reserve, group.h);
+  }
+  const room = +space.h - reserve;
+  const loose = groups.filter(g => g.total > (claims.get(g) || 0));
+  const underTop = loose.some(g => g.options.some(o => o.h <= room + EPS && o.l <= +space.l + EPS && o.w <= +space.w + EPS));
+  const carried = group => groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
+  return (group, layer) => carried(group) || !(layer === 'top' ? underTop : loose.length > 0);
+}
+
 function pinProblem(pin, group, layer, maxHeight, skipped, canCarry) {
   if (skipped.has(pin.id)) return skipped.get(pin.id);
   if (!group) return 'the item is off or missing';
   if (group.count <= 0) return takenReason(group);
   if (group.h > maxHeight + EPS) return 'it is taller than the space';
-  if (layer !== 1 && !canCarry(group)) return SMALLER;
+  if (layer !== 1 && !canCarry(group, layer)) return SMALLER;
   return null;
 }
 
@@ -202,9 +221,7 @@ function pack(setup, boxCounts, strategy, skipped) {
   const { stable, support: minSupport, flatTop, biggerBelow } = setup.rules;
   const rules = { stable, support: minSupport, biggerBelow };
   const groups = collectGroups(setup, boxCounts);
-  const loose = groups.reduce((s, g) => s + g.total, 0) > setup.pins.length;
-  const canCarry = group => !(stable && biggerBelow && loose) || groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
-  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped, canCarry);
+  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped, carryCheck(setup, groups, skipped));
   const firstKind = strategy === 'base' ? 'box' : 'item';
   const order = groups.slice().sort((a, b) => (a.kind === b.kind || (biggerBelow && strategy !== 'base') ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
