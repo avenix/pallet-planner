@@ -45,7 +45,7 @@ function takenReason(group) {
   return group.total === 1 ? 'a later fixed position already uses it' : `later fixed positions already use all ${group.total}`;
 }
 
-function carryCheck(setup, groups, skipped) {
+function carryCheck(setup, groups, skipped, trusted) {
   const { space, rules } = setup;
   if (!rules.stable || !rules.biggerBelow) return () => true;
   const byKey = new Map(groups.map(g => [g.key, g]));
@@ -61,25 +61,28 @@ function carryCheck(setup, groups, skipped) {
   const loose = groups.filter(g => g.total > (claims.get(g) || 0));
   const underTop = loose.some(g => g.options.some(o => o.h <= room + EPS && o.l <= +space.l + EPS && o.w <= +space.w + EPS));
   const carried = group => groups.some(g => !g.noStack && !smallerThan(g.volume, group.volume) && g.total > (g === group ? 1 : 0));
-  return (group, layer) => carried(group) || !(layer === 'top' ? underTop : loose.length > 0);
+  return (pin, group, layer) => trusted.has(pin.id) || carried(group) || !(layer === 'top' ? underTop : loose.length > 0);
 }
 
-function pinProblem(pin, group, layer, maxHeight, skipped, canCarry) {
+function pinProblem(pin, group, maxHeight, skipped) {
   if (skipped.has(pin.id)) return skipped.get(pin.id);
   if (!group) return 'the item is off or missing';
   if (group.count <= 0) return takenReason(group);
   if (group.h > maxHeight + EPS) return 'it is taller than the space';
-  if (layer !== 1 && !canCarry(group, layer)) return SMALLER;
   return null;
 }
 
 function collectPins(setup, groups, maxHeight, skipped, canCarry) {
   const byKey = new Map(groups.map(g => [g.key, g]));
-  const pins = [], issues = [], contested = new Set();
+  const pins = [], issues = [], contested = new Set(), refused = new Map();
   for (const pin of setup.pins.toReversed()) {
     const group = byKey.get(pin.item);
     const layer = pin.layer === 'top' ? 'top' : pin.layer === 'bottom' ? 1 : Math.max(1, Math.round(+pin.layer || 1));
-    const problem = pinProblem(pin, group, layer, maxHeight, skipped, canCarry);
+    let problem = pinProblem(pin, group, maxHeight, skipped);
+    if (!problem && layer !== 1 && !canCarry(pin, group, layer)) {
+      problem = SMALLER;
+      refused.set(pin.id, group.key);
+    }
     if (problem) {
       if (group && !skipped.has(pin.id) && group.count <= 0) contested.add(group.key);
       issues.unshift(pinIssue(pin, problem));
@@ -89,7 +92,7 @@ function collectPins(setup, groups, maxHeight, skipped, canCarry) {
     const dims = pin.rotate ? { l: group.w, w: group.l, h: group.h } : { l: group.l, w: group.w, h: group.h };
     pins.unshift({ pin, group, dims, layer, reason: null });
   }
-  return { pins, issues, contested };
+  return { pins, issues, contested, refused };
 }
 
 function surface(length, width, blocked, below, rules) {
@@ -215,13 +218,13 @@ function settlePadding(layers, flatTop) {
   }
 }
 
-function pack(setup, boxCounts, strategy, skipped) {
+function pack(setup, boxCounts, strategy, skipped, trusted) {
   const length = +setup.space.l, width = +setup.space.w, maxHeight = +setup.space.h;
   const footArea = length * width;
   const { stable, support: minSupport, flatTop, biggerBelow } = setup.rules;
   const rules = { stable, support: minSupport, biggerBelow };
   const groups = collectGroups(setup, boxCounts);
-  const { pins, issues, contested } = collectPins(setup, groups, maxHeight, skipped, carryCheck(setup, groups, skipped));
+  const { pins, issues, contested, refused } = collectPins(setup, groups, maxHeight, skipped, carryCheck(setup, groups, skipped, trusted));
   const firstKind = strategy === 'base' ? 'box' : 'item';
   const order = groups.slice().sort((a, b) => (a.kind === b.kind || (biggerBelow && strategy !== 'base') ? b.volume - a.volume : a.kind === firstKind ? -1 : 1));
   const remaining = new Map(groups.map(g => [g.key, g.count]));
@@ -360,12 +363,14 @@ function pack(setup, boxCounts, strategy, skipped) {
     .filter(u => u.count > 0);
   const left = new Set(unplaced.map(u => u.key));
   const dropped = new Map([...failed].filter(([, f]) => left.has(f.key) || contested.has(f.key)).map(([id, f]) => [id, f.reason]));
+  const lifted = [...refused].filter(([, key]) => left.has(key)).map(([id]) => id);
   return {
     plan: {
       space: { l: length, w: width, h: maxHeight },
       strategy, layers, height: z, usedVolume, padVolume, placed, unplaced, issues, flatTopShortfall,
     },
     dropped,
+    lifted,
   };
 }
 
@@ -384,12 +389,13 @@ const fewer = (a, b) => {
 };
 
 export function packLoad(setup, boxCounts, strategy = 'dense') {
-  let run = pack(setup, boxCounts, strategy, new Map());
+  const skipped = new Map(), trusted = new Set();
+  let run = pack(setup, boxCounts, strategy, skipped, trusted);
   let best = run.plan;
-  const skipped = new Map();
-  while (run.dropped.size) {
+  while (run.dropped.size || run.lifted.length) {
     for (const [id, reason] of run.dropped) skipped.set(id, reason);
-    run = pack(setup, boxCounts, strategy, skipped);
+    for (const id of run.lifted) trusted.add(id);
+    run = pack(setup, boxCounts, strategy, skipped, trusted);
     if (fewer(shortfall(run.plan), shortfall(best))) best = run.plan;
   }
   return best;

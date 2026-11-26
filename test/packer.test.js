@@ -244,6 +244,19 @@ test('a top pin with nothing that fits under it rests on the floor', () => {
   assert.equal(plan.placed['i:luggage'], 1);
 });
 
+test('a refused fixed position never leaves its item out', () => {
+  const boxAtBottom = { id: 'box', item: 'b:obiM', layer: 'bottom', x: null, y: null, rotate: false };
+  const space = { l: 120, w: 80, h: 60, base: 0 };
+  const setup = setupWith({ goal: noGoal, space, items: onlyItems(['bike']), pins: [boxAtBottom, bikeOnTop] });
+  for (const strategy of ['dense', 'bulk', 'cover', 'base']) {
+    const plan = packLoad(setup, { obiM: 1, std: 2 }, strategy);
+    assert.equal(plan.placed['i:bike'], 1, strategy);
+    assert.deepEqual(plan.issues.map(i => i.pinId), ['box'], strategy);
+    checkBiggerBelow(plan);
+    checkGeometry(plan);
+  }
+});
+
 test('with free stacking a bike fixed on top still never rests on smaller items', () => {
   const plan = packLoad(setupWith({ pins: [bikeOnTop], rules: withRules({ stable: false }) }), { obiL: 2 });
   checkBiggerBelow(plan);
