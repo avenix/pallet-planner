@@ -56,13 +56,15 @@ The tests cover the geometry, the packer, the optimizer and the setup model. The
 
 ## Publish on GitHub Pages
 
-Each push to `main` runs the tests and then publishes the site. Set it up once:
+Each push to `main` runs the tests and then publishes the site. Set it up once, from `main`:
 
-1. Push this repository to `github.com/avenix/pallet-planner`.
+1. Create the repository and push: `gh repo create avenix/pallet-planner --public --source . --push`.
 2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
    Or run `gh api -X POST repos/avenix/pallet-planner/pages -f build_type=workflow`.
+3. Run the workflow once: `gh workflow run pages.yml`, or **Run workflow** in the **Actions** tab.
+   The run from the first push fails, because Pages was still off.
 
-The site goes live at <https://avenix.github.io/pallet-planner/>. You can also run the workflow by hand from the **Actions** tab.
+The site goes live at <https://avenix.github.io/pallet-planner/>.
 
 ## How it works
 
