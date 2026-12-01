@@ -294,7 +294,9 @@ input[type=range] { accent-color: var(--accent); }
 }
 .menu > button:hover, .menu > button:focus-visible, .menu .check:hover { background: var(--field-hover); outline: none; }
 .menu > button .icon, .menu .check .icon { color: var(--muted); }
-.menu .check input { margin-left: auto; order: 3; }
+.menu .check input, .menu .check select { margin-left: auto; order: 3; }
+.menu .check select { width: auto; }
+.menu .check span { white-space: nowrap; }
 .menu .danger { color: var(--warn); }
 .menu .danger .icon { color: var(--warn); }
 .minmax { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 10px 8px; }

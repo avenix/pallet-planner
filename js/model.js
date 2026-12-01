@@ -4,6 +4,7 @@ const PALETTE = ['#f4a259', '#e9c46a', '#8ab17d', '#7fb7be', '#c08497', '#4c6ef5
 const PRIORITY_IDS = ['boxes', 'waste', 'types', 'padding'];
 const EFFORTS = ['fast', 'normal', 'thorough'];
 const GOAL_KINDS = ['volume', 'count', 'box', 'fill'];
+const ALIGNS = ['any', 'along', 'across'];
 const DEFAULT_SUPPORT = 0.8;
 const LONG_SPACE_RATIO = 2.2;
 
@@ -47,11 +48,11 @@ export function newId() {
 }
 
 function item(id, name, l, w, h, color, extra = {}) {
-  return { id, name, l, w, h, qty: 1, on: true, upright: false, noStack: false, color, ...extra };
+  return { id, name, l, w, h, qty: 1, on: true, upright: false, align: 'any', noStack: false, color, ...extra };
 }
 
 function box(id, name, l, w, h, color, extra = {}) {
-  return { id, name, l, w, h, on: true, upright: false, min: null, max: null, color, ...extra };
+  return { id, name, l, w, h, on: true, upright: false, align: 'any', min: null, max: null, color, ...extra };
 }
 
 function defaultPriorities() {
@@ -234,6 +235,7 @@ export function normalizeSetup(raw) {
     qty: Math.round(number(o.qty, 1, 0, MAX_QUANTITY)),
     on: o.on !== false,
     upright: !!o.upright,
+    align: ALIGNS.includes(o.align) ? o.align : 'any',
     noStack: !!o.noStack,
     color: colorOr(o.color, i + 5),
   })), 'i');
@@ -243,6 +245,7 @@ export function normalizeSetup(raw) {
     l: length(b.l, 40), w: length(b.w, 30), h: length(b.h, 30),
     on: b.on !== false,
     upright: !!b.upright,
+    align: ALIGNS.includes(b.align) ? b.align : 'any',
     min: optionalCount(b.min),
     max: optionalCount(b.max),
     color: colorOr(b.color, i),

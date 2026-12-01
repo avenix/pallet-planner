@@ -108,3 +108,10 @@ test('bigger items below is on unless switched off', () => {
 test('the moving example fixes the bike at the bottom', () => {
   assert.deepEqual(exampleSetup('moving').pins.map(p => [p.item, p.layer]), [['i:bike', 'bottom']]);
 });
+
+test('the L side direction survives normalising and bad values become any', () => {
+  const base = defaultSetup();
+  const setup = normalizeSetup({ ...base, items: [{ ...base.items[0], align: 'across' }], boxes: [{ ...base.boxes[0], align: 'sideways' }] });
+  assert.equal(setup.items[0].align, 'across');
+  assert.equal(setup.boxes[0].align, 'any');
+});

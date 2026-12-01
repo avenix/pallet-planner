@@ -2,13 +2,17 @@ export const EPS = 1e-6;
 
 const compare = (a, b) => (Math.abs(a - b) <= EPS ? 0 : a - b);
 
-export function orientations({ l, w, h, upright }) {
-  const all = upright
-    ? [[l, w, h], [w, l, h]]
-    : [[l, w, h], [w, l, h], [l, h, w], [h, l, w], [w, h, l], [h, w, l]];
+const PERMUTATIONS = [[0, 1, 2], [1, 0, 2], [0, 2, 1], [2, 0, 1], [1, 2, 0], [2, 1, 0]];
+
+export function orientations({ l, w, h, upright, align }) {
+  const sides = [l, w, h];
   const seen = new Set();
   const unique = [];
-  for (const [a, b, c] of all) {
+  for (const p of PERMUTATIONS) {
+    if (upright && p[2] !== 2) continue;
+    if (align === 'along' && p[0] !== 0) continue;
+    if (align === 'across' && p[1] !== 0) continue;
+    const [a, b, c] = p.map(i => sides[i]);
     const key = `${a}x${b}x${c}`;
     if (seen.has(key)) continue;
     seen.add(key);
