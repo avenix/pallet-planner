@@ -32,7 +32,7 @@ The plan updates as you type. Use **⋯** on a row for more options: keep uprigh
 - **Flat top**: the top layer covers the bottom layer, so another pallet can go on top.
 - **Nothing on top**: keeps fragile items free of load.
 - **Fixed positions**: put an item on a given layer, and at an exact spot if you like.
-- **Results**: boxes to get, fill rate and height, a 3D view, a side view and true-scale layer plans. Press **Another layout** at the bottom to step through other good plans. Each one uses a different mix of boxes, not just more or fewer of the same.
+- **Results**: boxes to get, fill rate and height, a 3D view, a side view and true-scale layer plans. Press **Another layout** at the bottom to step through other good plans. Each one uses a clearly different mix: at least a quarter of the box volume goes to other sizes.
 - **Export**: image (PNG), packing list (CSV), print or PDF. Save and open setups as JSON files.
 - Metric or imperial units, light or dark mode, and a layout that works on phones.
 
