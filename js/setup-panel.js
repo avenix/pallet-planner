@@ -41,7 +41,7 @@ function labeled(label, control, tip) {
   return `<div class="field"><span>${label}${tip ? info(tip) : ''}</span>${control}</div>`;
 }
 
-const hasOptions = (list, row) => row.upright || (list === 'items' ? row.noStack : row.min !== null || row.max !== null);
+const hasOptions = (list, row) => row.upright || row.align !== 'any' || (list === 'items' ? row.noStack : row.min !== null || row.max !== null);
 
 function menuOpenFor(list, index) {
   return rowMenu().matches(':popover-open') && rowMenu().dataset.for === `${list}.${index}`;
@@ -442,8 +442,12 @@ function renderRowMenu(list, index) {
     + labeled('Min', field(`${path}.min`, 'optCount', { label: 'Use at least', placeholder: '0' }))
     + labeled('Max', field(`${path}.max`, 'optCount', { label: 'Use at most', placeholder: '∞' }))
     + '</div>';
+  const aligns = [['any', 'Any way'], ['along', 'Along the space'], ['across', 'Across the space']];
+  const align = `<label class="check">${icon('rotate')}<span>L side runs</span>`
+    + `<select class="cell" data-path="${path}.align">${aligns.map(([value, text]) => `<option value="${value}" ${row.align === value ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
   rowMenu().innerHTML = `
     ${check('upright', 'upright', 'Keep upright')}
+    ${align}
     ${list === 'items' ? check('noStack', 'nostack', 'Nothing on top') : limits}
     <hr>
     <button type="button" data-action="duplicate" data-list="${list}" data-index="${index}">${icon('copy')}Duplicate</button>

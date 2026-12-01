@@ -49,3 +49,11 @@ test('support ratio and coverage', () => {
 function pick(rect) {
   return rect && { x: rect.x, y: rect.y };
 }
+
+test('orientations: the L side keeps its direction when aligned', () => {
+  const box = { l: 1, w: 2, h: 3 };
+  assert.deepEqual(orientations({ ...box, align: 'along' }), [{ l: 1, w: 2, h: 3 }, { l: 1, w: 3, h: 2 }]);
+  assert.deepEqual(orientations({ ...box, align: 'across' }), [{ l: 2, w: 1, h: 3 }, { l: 3, w: 1, h: 2 }]);
+  assert.deepEqual(orientations({ ...box, upright: true, align: 'along' }), [{ l: 1, w: 2, h: 3 }]);
+  assert.deepEqual(orientations({ ...box, upright: true, align: 'across' }), [{ l: 2, w: 1, h: 3 }]);
+});

@@ -16,7 +16,7 @@ const pinIssue = (pin, reason) => ({ type: 'pin', pinId: pin.id, key: pin.item, 
 
 function makeGroup(key, kind, source, count) {
   const l = +source.l, w = +source.w, h = +source.h;
-  const options = orientations({ l, w, h, upright: source.upright });
+  const options = orientations({ l, w, h, upright: source.upright, align: source.align });
   return {
     key, kind, id: source.id, name: source.name, l, w, h,
     volume: l * w * h,

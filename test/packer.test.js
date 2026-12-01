@@ -322,3 +322,16 @@ test('a half-fixed spot over a smaller item is refused', () => {
   assert.match(plan.issues.find(i => i.pinId === 'b').reason, /smaller/);
   assert.equal(plan.placed['i:screen'], 1);
 });
+
+test('a box keeps its L side along or across the space when asked', () => {
+  for (const upright of [true, false]) {
+    for (const [align, side] of [['along', 'l'], ['across', 'w']]) {
+      const carton = { id: 'carton', name: 'Carton', l: 40, w: 30, h: 25, on: true, upright, align, min: null, max: null, color: '#f4a259' };
+      const plan = packLoad(setupWith({ items: [], pins: [], boxes: [carton], goal: noGoal }), { carton: 40 });
+      const placed = plan.layers.flatMap(layer => layer.items);
+      assert.ok(placed.length > 0);
+      for (const it of placed) assert.equal(it[side], 40, `${align}, upright ${upright}: ${it.l} × ${it.w} × ${it.h}`);
+      checkGeometry(plan);
+    }
+  }
+});
