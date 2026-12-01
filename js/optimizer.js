@@ -64,11 +64,17 @@ function weightedScore(order, context, m) {
   return order.reduce((sum, o) => sum + (o.on ? (+o.weight || 0) * objectiveValue(context, m, o.id) : 0), 0);
 }
 
-function compareMetrics(setup, context, a, b) {
+function compareHardChecks(a, b) {
   if (a.itemsUnplaced !== b.itemsUnplaced) return a.itemsUnplaced - b.itemsUnplaced;
   if (a.issues !== b.issues) return a.issues - b.issues;
   if (Math.abs(a.flatTopShortfall - b.flatTopShortfall) > 1e-9) return a.flatTopShortfall - b.flatTopShortfall;
   if (Math.abs(a.deficit - b.deficit) > 1e-9) return a.deficit - b.deficit;
+  return 0;
+}
+
+function compareMetrics(setup, context, a, b) {
+  const hard = compareHardChecks(a, b);
+  if (hard) return hard;
   if (context.req.fill && Math.abs(a.liters - b.liters) > 1e-6) return b.liters - a.liters;
   const { mode, order } = setup.priorities;
   if (mode === 'weighted') {
@@ -206,11 +212,11 @@ export function optimize(setup, { budgetMs, onProgress } = {}) {
   }
 
   results.sort(rank);
-  const seen = new Set(), alternatives = [];
+  const nested = (a, b) => types.every(t => a[t.id] <= b[t.id]) || types.every(t => a[t.id] >= b[t.id]);
+  const alternatives = [];
   for (const r of results) {
-    const signature = keyOf(r.placedCounts);
-    if (seen.has(signature)) continue;
-    seen.add(signature);
+    if (alternatives.length && compareHardChecks(r.metrics, alternatives[0].metrics)) continue;
+    if (alternatives.some(a => nested(r.placedCounts, a.placedCounts))) continue;
     alternatives.push(r);
     if (alternatives.length >= ALTERNATIVES) break;
   }

@@ -58,6 +58,39 @@ test('items keep their place when the boxes cannot all fit', () => {
   assert.equal(best.metrics.feasible, false);
 });
 
+test('no option falls further short of the goal than the best plan', () => {
+  const base = exampleSetup('moving');
+  for (const amount of [16, 20]) {
+    const setup = setupWith({ ...base, goal: { kind: 'box', amount, box: 'std' }, rules: { ...base.rules, stable: false } });
+    const { best, alternatives } = optimize(setup, { budgetMs: 800 });
+    for (const alt of alternatives) {
+      assert.ok(alt.metrics.deficit <= best.metrics.deficit + 1e-9, `goal ${amount} × Standard, ${alt.key}: ${JSON.stringify(alt.metrics)}`);
+    }
+  }
+});
+
+const nestedMixes = (a, b) => {
+  const sizes = Object.keys(a.placedCounts);
+  return sizes.every(s => a.placedCounts[s] <= b.placedCounts[s]) || sizes.every(s => a.placedCounts[s] >= b.placedCounts[s]);
+};
+
+test('no option only adds boxes to another option or takes some away', () => {
+  for (const example of EXAMPLES) {
+    const { alternatives } = optimize(exampleSetup(example.id), { budgetMs: 800 });
+    for (let i = 0; i < alternatives.length; i++) {
+      for (let j = i + 1; j < alternatives.length; j++) {
+        assert.ok(!nestedMixes(alternatives[i], alternatives[j]), `${example.id}: ${alternatives[i].key} and ${alternatives[j].key}`);
+      }
+    }
+  }
+  assert.ok(optimize(defaultSetup(), { budgetMs: 800 }).alternatives.length > 1);
+});
+
+test('with one box size, a single option is offered', () => {
+  const { alternatives } = optimize(exampleSetup('cartons'), { budgetMs: 300 });
+  assert.equal(alternatives.length, 1);
+});
+
 test('switched-off box sizes are never used', () => {
   const setup = setupWith({ boxes: defaultSetup().boxes.map(b => ({ ...b, on: b.id === 'compact' })) });
   const { best } = optimize(setup, { budgetMs: 600 });
